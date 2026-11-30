@@ -13,6 +13,7 @@ import ru.practicum.ewm.user.dto.UserFullResponseDto;
 
 import java.util.List;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.doThrow;
@@ -55,7 +56,7 @@ class UserAdminControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"\",\"email\":\"ivan@mail.ru\"}"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors.name").exists());
+                .andExpect(jsonPath("$.errors[0]", containsString("Field: name")));
 
         verify(userService, never()).add(any(UserCreateRequestDto.class));
     }
@@ -68,7 +69,7 @@ class UserAdminControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"" + longName + "\",\"email\":\"ivan@mail.ru\"}"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors.name").exists());
+                .andExpect(jsonPath("$.errors[0]", containsString("Field: name")));
 
         verify(userService, never()).add(any(UserCreateRequestDto.class));
     }
@@ -79,7 +80,7 @@ class UserAdminControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"Ivan\",\"email\":\"not-an-email\"}"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors.email").exists());
+                .andExpect(jsonPath("$.errors[0]", containsString("Field: email")));
 
         verify(userService, never()).add(any(UserCreateRequestDto.class));
     }

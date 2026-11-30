@@ -45,10 +45,12 @@ services:
       SPRING_DATASOURCE_USERNAME: dbuser
       # $$ — экранирование $ для compose, в контейнер уходит Qwerty$4.
       SPRING_DATASOURCE_PASSWORD: "Qwerty$$4"
+      STATS_SERVICE_URL: http://stats-server:9090
     depends_on:
-      # Когда появится бин StatsClient, в ewm-service нужно будет добавить зависимость от stats-server
       ewm-db:
         condition: service_healthy
+      stats-server:
+        condition: service_started
     restart: unless-stopped
 
   ewm-db:

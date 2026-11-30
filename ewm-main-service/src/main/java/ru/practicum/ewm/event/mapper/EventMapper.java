@@ -34,7 +34,9 @@ public class EventMapper {
                 .build();
     }
 
-    public static EventFullResponseDto mapEventToEventFullResponseDto(Event event) {
+    public static EventFullResponseDto mapEventToEventFullResponseDto(Event event,
+                                                                     long confirmedRequests,
+                                                                     long views) {
         return EventFullResponseDto.builder()
                 .id(event.getId())
                 .title(event.getTitle())
@@ -48,14 +50,16 @@ public class EventMapper {
                 .participantLimit(event.getParticipantLimit())
                 .requestModeration(event.isRequestModeration())
                 .state(event.getState())
-                .confirmedRequests(0L)
-                .views(0L)
+                .confirmedRequests(confirmedRequests)
+                .views(views)
                 .createdOn(event.getCreatedOn())
                 .publishedOn(event.getPublishedOn())
                 .build();
     }
 
-    public static EventShortResponseDto mapEventToEventShortResponseDto(Event event) {
+    public static EventShortResponseDto mapEventToEventShortResponseDto(Event event,
+                                                                       long confirmedRequests,
+                                                                       long views) {
         return EventShortResponseDto.builder()
                 .id(event.getId())
                 .title(event.getTitle())
@@ -64,12 +68,14 @@ public class EventMapper {
                 .initiator(UserMapper.mapUserToUserShortDto(event.getInitiator()))
                 .eventDate(event.getEventDate())
                 .paid(event.isPaid())
-                .confirmedRequests(0L)
-                .views(0L)
+                .confirmedRequests(confirmedRequests)
+                .views(views)
                 .build();
     }
 
-    public static EventShortResponseDto mapEventProjectionToEventShortResponseDto(EventProjection projection) {
+    public static EventShortResponseDto mapEventProjectionToEventShortResponseDto(EventProjection projection,
+                                                                                 long confirmedRequests,
+                                                                                 long views) {
         return EventShortResponseDto.builder()
                 .id(projection.getId())
                 .title(projection.getTitle())
@@ -78,8 +84,8 @@ public class EventMapper {
                 .initiator(new UserShortResponseDto(projection.getInitiatorId(), projection.getInitiatorName()))
                 .eventDate(projection.getEventDate())
                 .paid(projection.getPaid())
-                .confirmedRequests(0L)
-                .views(0L)
+                .confirmedRequests(confirmedRequests)
+                .views(views)
                 .build();
     }
 }

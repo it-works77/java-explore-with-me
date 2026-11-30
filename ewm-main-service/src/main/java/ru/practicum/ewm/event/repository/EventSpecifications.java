@@ -1,6 +1,8 @@
 package ru.practicum.ewm.event.repository;
 
 import jakarta.persistence.criteria.JoinType;
+import jakarta.persistence.criteria.Root;
+import jakarta.persistence.criteria.Subquery;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import org.springframework.data.jpa.domain.Specification;
@@ -8,6 +10,8 @@ import ru.practicum.ewm.event.dto.QueryEventAdminRequestDto;
 import ru.practicum.ewm.event.dto.QueryEventPublicRequestDto;
 import ru.practicum.ewm.event.model.Event;
 import ru.practicum.ewm.event.model.EventState;
+import ru.practicum.ewm.request.model.Request;
+import ru.practicum.ewm.request.model.RequestStatus;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -107,15 +111,23 @@ public class EventSpecifications {
      * onlyAvailable = true → только события, где confirmedRequests < participantLimit
      * (или participantLimit == 0, что означает «без ограничения»)
      */
-    // TODO confirmedRequests вычисляемое, не реализовано. Сделать позже
     public static Specification<Event> byOnlyAvailable(Boolean onlyAvailable) {
-        return (root, query, cb) ->
-                (onlyAvailable == null || !onlyAvailable)
-                        ? cb.conjunction()
-                        : cb.or(
-                        cb.equal(root.get("participantLimit"), 0),
-                        cb.lessThan(root.get("confirmedRequests"), root.get("participantLimit"))
-                );
+        return (root, query, cb) -> {
+            if (onlyAvailable == null || !onlyAvailable) {
+                return cb.conjunction();
+            }
+            assert query != null;
+            Subquery<Long> confirmedSubquery = query.subquery(Long.class);
+            Root<Request> request = confirmedSubquery.from(Request.class);
+            confirmedSubquery.select(cb.count(request))
+                    .where(cb.equal(request.get("event"), root),
+                            cb.equal(request.get("status"), RequestStatus.CONFIRMED));
+
+            return cb.or(
+                    cb.equal(root.get("participantLimit"), 0),
+                    cb.lessThan(confirmedSubquery, root.get("participantLimit").as(Long.class))
+            );
+        };
     }
 
     // ===== Сборка для админа =====
@@ -145,9 +157,7 @@ public class EventSpecifications {
                 .and(byCategories(dto.getCategories()))
                 .and(byPaid(dto.getPaid()))
                 .and(byRangeStart(dto.getRangeStart()))
-                .and(byRangeEnd(dto.getRangeEnd()));
-                // TODO confirmedRequests вычисляемое, не реализовано. Сделать позже
-                // .and(byOnlyAvailable(dto.getOnlyAvailable()));
-
+                .and(byRangeEnd(dto.getRangeEnd()))
+                .and(byOnlyAvailable(dto.getOnlyAvailable()));
     }
 }

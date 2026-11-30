@@ -19,6 +19,10 @@ import ru.practicum.ewm.event.dto.CreateEventRequestDto;
 import ru.practicum.ewm.event.dto.EventFullResponseDto;
 import ru.practicum.ewm.event.dto.EventShortResponseDto;
 import ru.practicum.ewm.event.dto.UpdateEventUserRequestDto;
+import ru.practicum.ewm.request.RequestService;
+import ru.practicum.ewm.request.dto.EventRequestStatusUpdateRequestDto;
+import ru.practicum.ewm.request.dto.EventRequestStatusUpdateResultDto;
+import ru.practicum.ewm.request.dto.ParticipationRequestResponseDto;
 
 import java.util.List;
 
@@ -28,6 +32,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class EventPrivateController {
     private final EventService eventService;
+    private final RequestService requestService;
 
     @PostMapping("/{userId}/events")
     @ResponseStatus(HttpStatus.CREATED)
@@ -54,5 +59,20 @@ public class EventPrivateController {
                                        @PathVariable @Positive Long eventId,
                                        @Valid @RequestBody UpdateEventUserRequestDto dto) {
         return eventService.update(userId, eventId, dto);
+    }
+
+    @GetMapping("/{userId}/events/{eventId}/requests")
+    public List<ParticipationRequestResponseDto> getEventParticipants(
+            @PathVariable @Positive Long userId,
+            @PathVariable @Positive Long eventId) {
+        return requestService.getEventParticipants(userId, eventId);
+    }
+
+    @PatchMapping("/{userId}/events/{eventId}/requests")
+    public EventRequestStatusUpdateResultDto updateRequestStatus(
+            @PathVariable @Positive Long userId,
+            @PathVariable @Positive Long eventId,
+            @Valid @RequestBody EventRequestStatusUpdateRequestDto dto) {
+        return requestService.updateRequestStatus(userId, eventId, dto);
     }
 }

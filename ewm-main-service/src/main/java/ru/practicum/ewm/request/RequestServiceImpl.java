@@ -6,17 +6,22 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ru.practicum.ewm.common.exception.EntityNotFoundException;
 import ru.practicum.ewm.common.exception.EntityUpdateForbiddenException;
+import ru.practicum.ewm.common.exception.IllegalRequestParamException;
 import ru.practicum.ewm.event.model.Event;
 import ru.practicum.ewm.event.model.EventState;
 import ru.practicum.ewm.event.repository.EventRepository;
+import ru.practicum.ewm.request.dto.EventRequestStatusUpdateRequestDto;
+import ru.practicum.ewm.request.dto.EventRequestStatusUpdateResultDto;
 import ru.practicum.ewm.request.dto.ParticipationRequestResponseDto;
 import ru.practicum.ewm.request.mapper.RequestMapper;
 import ru.practicum.ewm.request.model.Request;
 import ru.practicum.ewm.request.model.RequestStatus;
+import ru.practicum.ewm.request.model.RequestStatusUpdateAction;
 import ru.practicum.ewm.request.repository.RequestRepository;
 import ru.practicum.ewm.user.model.User;
 import ru.practicum.ewm.user.repository.UserRepository;
 
+import java.util.ArrayList;
 import java.util.List;
 
 @Slf4j
@@ -52,7 +57,7 @@ public class RequestServiceImpl implements RequestService {
                     "Событие с id=%d не опубликовано".formatted(eventId));
         }
 
-        // нельзя добавить повторный запрос, пока предыдущий не отменён (409)
+        // нельзя добавить повторный запрос, пока предыдущий не отменён (409).
         if (requestRepository.existsByEventIdAndRequesterIdAndStatusNot(
                 eventId, userId, RequestStatus.CANCELED)) {
             log.info("Active request already exists for user {} and event {}", userId, eventId);
@@ -106,5 +111,98 @@ public class RequestServiceImpl implements RequestService {
         return requests.stream()
                 .map(RequestMapper::mapRequestToParticipationRequestResponseDto)
                 .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ParticipationRequestResponseDto> getEventParticipants(Long userId, Long eventId) {
+        log.info("Getting requests for event {} of user {}", eventId, userId);
+        getEventOwnedBy(userId, eventId);
+
+        return requestRepository.findAllByEventId(eventId).stream()
+                .map(RequestMapper::mapRequestToParticipationRequestResponseDto)
+                .toList();
+    }
+
+    @Override
+    @Transactional
+    public EventRequestStatusUpdateResultDto updateRequestStatus(Long userId, Long eventId,
+                                                                 EventRequestStatusUpdateRequestDto dto) {
+        log.info("Updating request statuses for event {} of user {}", eventId, userId);
+        if (dto.getStatus() == null) {
+            throw new IllegalRequestParamException("Статус заявки не указан");
+        }
+        if (dto.getRequestIds() == null || dto.getRequestIds().isEmpty()) {
+            throw new IllegalRequestParamException("Список заявок пуст");
+        }
+
+        Event event = getEventOwnedBy(userId, eventId);
+        List<Long> requestIds = dto.getRequestIds().stream().distinct().toList();
+        List<Request> requests = requestRepository.findByIdInAndEventId(requestIds, eventId);
+        if (requests.size() != requestIds.size()) {
+            throw new EntityNotFoundException(
+                    "Не все заявки найдены для события с id=%s".formatted(eventId));
+        }
+
+        // статус можно изменить только у заявок в состоянии ожидания (409)
+        if (requests.stream().anyMatch(request -> request.getStatus() != RequestStatus.PENDING)) {
+            throw new EntityUpdateForbiddenException(
+                    "Изменить статус можно только у заявок в состоянии ожидания");
+        }
+
+        List<Request> confirmed = new ArrayList<>();
+        List<Request> rejected = new ArrayList<>();
+
+        if (dto.getStatus() == RequestStatusUpdateAction.CONFIRMED) {
+            long participantLimit = event.getParticipantLimit();
+            long confirmedCount = requestRepository.countByEventIdAndStatus(eventId, RequestStatus.CONFIRMED);
+            if (participantLimit > 0 && confirmedCount >= participantLimit) {
+                throw new EntityUpdateForbiddenException(
+                        "Достигнут лимит запросов на участие в событии с id=%d".formatted(eventId));
+            }
+
+            for (Request request : requests) {
+                if (participantLimit == 0 || confirmedCount < participantLimit) {
+                    request.setStatus(RequestStatus.CONFIRMED);
+                    confirmedCount++;
+                    confirmed.add(request);
+                } else {
+                    request.setStatus(RequestStatus.REJECTED);
+                    rejected.add(request);
+                }
+            }
+
+            // если лимит исчерпан, все оставшиеся неподтверждённые заявки отклоняются
+            if (participantLimit > 0 && confirmedCount >= participantLimit) {
+                for (Request pending : requestRepository.findAllByEventIdAndStatus(eventId, RequestStatus.PENDING)) {
+                    pending.setStatus(RequestStatus.REJECTED);
+                    rejected.add(pending);
+                }
+            }
+        } else {
+            for (Request request : requests) {
+                request.setStatus(RequestStatus.REJECTED);
+                rejected.add(request);
+            }
+        }
+
+        return EventRequestStatusUpdateResultDto.builder()
+                .confirmedRequests(confirmed.stream()
+                        .map(RequestMapper::mapRequestToParticipationRequestResponseDto)
+                        .toList())
+                .rejectedRequests(rejected.stream()
+                        .map(RequestMapper::mapRequestToParticipationRequestResponseDto)
+                        .toList())
+                .build();
+    }
+
+    private Event getEventOwnedBy(Long userId, Long eventId) {
+        Event event = eventRepository.findById(eventId).orElseThrow(() ->
+                new EntityNotFoundException("Событие не найдено по id=%s".formatted(eventId)));
+        if (!event.getInitiator().getId().equals(userId)) {
+            throw new EntityNotFoundException(
+                    "У пользователя id=%s нет события id=%s".formatted(userId, eventId));
+        }
+        return event;
     }
 }

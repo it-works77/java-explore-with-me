@@ -16,9 +16,7 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 import ru.practicum.ewm.common.dto.ErrorResponse;
 
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
-import java.util.HashMap;
-import java.util.Map;
+import java.util.List;
 
 @Slf4j
 @RestControllerAdvice
@@ -63,16 +61,20 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ErrorResponse> handleMethodArgumentNotValid(MethodArgumentNotValidException ex) {
-        Map<String, String> errors = new HashMap<>();
-        ex.getBindingResult().getFieldErrors()
-                .forEach(error -> errors.put(error.getField(), error.getDefaultMessage()));
+        List<String> errors = ex.getBindingResult().getFieldErrors().stream()
+                .map(error -> "Field: %s. Error: %s. Value: %s".formatted(
+                        error.getField(), error.getDefaultMessage(), error.getRejectedValue()))
+                .toList();
+        String message = errors.isEmpty()
+                ? "Ошибка валидации параметров запроса"
+                : errors.getFirst();
 
         log.warn("Ошибка валидации: {}", errors);
         log.debug("Ошибка валидации", ex);
 
         return createErrorResponse(HttpStatus.BAD_REQUEST,
                 "Ошибка валидации",
-                "Ошибка валидации параметров запроса",
+                message,
                 errors);
     }
 
@@ -137,7 +139,7 @@ public class GlobalExceptionHandler {
                         .status(status.name())
                         .reason(reason)
                         .message(message)
-                        .timestamp(LocalDateTime.now(ZoneOffset.UTC))
+                        .timestamp(LocalDateTime.now())
                         .build()
                 );
     }
@@ -145,7 +147,7 @@ public class GlobalExceptionHandler {
     private ResponseEntity<ErrorResponse> createErrorResponse(HttpStatus status,
                                                               String reason,
                                                               String message,
-                                                              Map<String, String> errors) {
+                                                              List<String> errors) {
         return ResponseEntity
                 .status(status)
                 .body(ErrorResponse.builder()
@@ -153,7 +155,7 @@ public class GlobalExceptionHandler {
                         .reason(reason)
                         .message(message)
                         .errors(errors)
-                        .timestamp(LocalDateTime.now(ZoneOffset.UTC))
+                        .timestamp(LocalDateTime.now())
                         .build()
                 );
     }

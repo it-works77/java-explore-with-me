@@ -11,6 +11,7 @@ import ru.practicum.ewm.category.dto.CategoryRequestDto;
 import ru.practicum.ewm.category.dto.CategoryResponseDto;
 import ru.practicum.ewm.common.exception.EntityNotFoundException;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -53,7 +54,7 @@ class CategoryAdminControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"\"}"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors.name").exists());
+                .andExpect(jsonPath("$.errors[0]", containsString("Field: name")));
 
         verify(categoryService, never()).add(any(CategoryRequestDto.class));
     }
@@ -66,7 +67,7 @@ class CategoryAdminControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"" + longName + "\"}"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors.name").exists());
+                .andExpect(jsonPath("$.errors[0]", containsString("Field: name")));
 
         verify(categoryService, never()).add(any(CategoryRequestDto.class));
     }

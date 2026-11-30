@@ -27,6 +27,9 @@ import ru.practicum.ewm.event.model.UserStateAction;
 import ru.practicum.ewm.event.repository.EventProjection;
 import ru.practicum.ewm.event.repository.EventRepository;
 import ru.practicum.ewm.event.repository.EventSpecifications;
+import ru.practicum.ewm.request.model.RequestStatus;
+import ru.practicum.ewm.request.repository.RequestCountProjection;
+import ru.practicum.ewm.request.repository.RequestRepository;
 import ru.practicum.ewm.user.model.User;
 import ru.practicum.ewm.user.repository.UserRepository;
 import ru.practicum.stats.client.StatsClient;
@@ -48,10 +51,12 @@ public class EventServiceImpl implements EventService {
     private static final int MIN_HOURS_BEFORE_EVENT_DATE = 2;
     private static final int MIN_ADMIN_HOURS_BEFORE_EVENT_DATE = 1;
     private static final String STATS_APP_NAME = "ewm-main-service";
+    private static final String EVENTS_PATH = "/events";
     private static final LocalDateTime STATS_START = LocalDateTime.of(1970, 1, 1, 0, 0);
     private final EventRepository eventRepository;
     private final UserRepository userRepository;
     private final CategoryRepository categoryRepository;
+    private final RequestRepository requestRepository;
     private final StatsClient statsClient;
 
     @PersistenceContext
@@ -76,7 +81,7 @@ public class EventServiceImpl implements EventService {
         Event event = EventMapper.mapCreateEventRequestDtoToEvent(dto, category, user);
         Event saved = eventRepository.save(event);
         log.debug("Event saved: {}", saved);
-        return EventMapper.mapEventToEventFullResponseDto(saved);
+        return EventMapper.mapEventToEventFullResponseDto(saved, 0L, 0L);
     }
 
     @Override
@@ -91,7 +96,8 @@ public class EventServiceImpl implements EventService {
         }
 
         log.debug("Event for user id={} found: {}", userId, event);
-        return EventMapper.mapEventToEventFullResponseDto(event);
+        return EventMapper.mapEventToEventFullResponseDto(event,
+                getConfirmedCount(eventId), getViewsForEventId(eventId));
     }
 
     @Override
@@ -99,8 +105,17 @@ public class EventServiceImpl implements EventService {
     public List<EventShortResponseDto> getAllWithPagination(Long userId, int offset, int size) {
         log.info("Get all events for user id={} with pagination: offset={}, size={}", userId, offset, size);
         List<EventProjection> eventProjections = eventRepository.findAll(userId, offset, size);
+        List<Long> eventIds = eventProjections.stream()
+                .map(EventProjection::getId)
+                .toList();
+        Map<Long, Long> confirmedRequests = getConfirmedCounts(eventIds);
+        Map<Long, Long> views = getViewsForEventIds(eventIds);
+
         return eventProjections.stream()
-                .map(EventMapper::mapEventProjectionToEventShortResponseDto)
+                .map(projection -> EventMapper.mapEventProjectionToEventShortResponseDto(
+                        projection,
+                        confirmedRequests.getOrDefault(projection.getId(), 0L),
+                        views.getOrDefault(projection.getId(), 0L)))
                 .toList();
     }
 
@@ -120,23 +135,19 @@ public class EventServiceImpl implements EventService {
             throw new EntityUpdateForbiddenException("Событие не может быть изменено: " +
                     "можно только отмененные события или события в состоянии ожидания модерации");
         }
-        // дата и время на которые намечено событие не может быть раньше,
-        // чем через два часа от текущего момента (Ожидается код ошибки 409)
-        if (existingEvent.getEventDate().isBefore(LocalDateTime.now().plusHours(MIN_HOURS_BEFORE_EVENT_DATE))) {
-            throw new EntityUpdateForbiddenException("Событие не может быть изменено: " +
-                    "дата и время на которые намечено событие не может быть раньше, " +
-                    "чем через %S час(а) от текущего момента".formatted(MIN_HOURS_BEFORE_EVENT_DATE));
-        }
 
         Event updatedEvent = updateEventByUser(existingEvent, dto);
-        if (updatedEvent.getEventDate().isBefore(LocalDateTime.now().plusHours(MIN_HOURS_BEFORE_EVENT_DATE))) {
+        // проверяем только итоговую дату и только если она передана в запросе
+        if (dto.getEventDate() != null
+                && updatedEvent.getEventDate().isBefore(LocalDateTime.now().plusHours(MIN_HOURS_BEFORE_EVENT_DATE))) {
             throw new EntityUpdateForbiddenException("Событие не может быть изменено: " +
                     "дата и время на которые намечено событие не может быть раньше, " +
                     "чем через %s час(а) от текущего момента".formatted(MIN_HOURS_BEFORE_EVENT_DATE));
         }
         Event saved = eventRepository.save(updatedEvent);
         log.debug("Event updated: {}", saved);
-        return EventMapper.mapEventToEventFullResponseDto(saved);
+        return EventMapper.mapEventToEventFullResponseDto(saved,
+                getConfirmedCount(eventId), getViewsForEventId(eventId));
     }
 
     // Admin
@@ -144,6 +155,7 @@ public class EventServiceImpl implements EventService {
     @Transactional(readOnly = true)
     public List<EventFullResponseDto> searchAdmin(QueryEventAdminRequestDto dto) {
         log.info("Search events by admin");
+        validateRange(dto.getRangeStart(), dto.getRangeEnd());
         Specification<Event> spec = EventSpecifications.combineForAdmin(dto);
 
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
@@ -168,8 +180,15 @@ public class EventServiceImpl implements EventService {
                 .setMaxResults(size)
                 .getResultList();
 
+        List<Long> eventIds = events.stream().map(Event::getId).toList();
+        Map<Long, Long> confirmedRequests = getConfirmedCounts(eventIds);
+        Map<Long, Long> views = getViewsForEventIds(eventIds);
+
         return events.stream()
-                .map(EventMapper::mapEventToEventFullResponseDto)
+                .map(event -> EventMapper.mapEventToEventFullResponseDto(
+                        event,
+                        confirmedRequests.getOrDefault(event.getId(), 0L),
+                        views.getOrDefault(event.getId(), 0L)))
                 .toList();
     }
 
@@ -183,7 +202,8 @@ public class EventServiceImpl implements EventService {
         Event updatedEvent = updateEventByAdmin(existingEvent, dto);
 
         log.debug("Event updated by admin: {}", updatedEvent);
-        return EventMapper.mapEventToEventFullResponseDto(updatedEvent);
+        return EventMapper.mapEventToEventFullResponseDto(updatedEvent,
+                getConfirmedCount(eventId), getViewsForEventId(eventId));
     }
 
     // Public
@@ -205,17 +225,18 @@ public class EventServiceImpl implements EventService {
         List<Event> events = findEvents(spec, sort, dto.getFrom(), dto.getSize());
         log.debug("Events found: {}", events);
 
-        List<EventShortResponseDto> eventsDto = events.stream()
-                .map(EventMapper::mapEventToEventShortResponseDto)
-                .toList();
+        List<Long> eventIds = events.stream().map(Event::getId).toList();
+        Map<Long, Long> confirmedRequests = getConfirmedCounts(eventIds);
+        Map<String, Long> views = getViews(events.stream()
+                .map(event -> buildEventUri(requestURI, event.getId()))
+                .toList());
 
-        if (!events.isEmpty()) {
-            Map<String, Long> views = getViews(events.stream()
-                    .map(event -> buildEventUri(requestURI, event.getId()))
-                    .toList());
-            eventsDto.forEach(event ->
-                    event.setViews(views.getOrDefault(buildEventUri(requestURI, event.getId()), 0L)));
-        }
+        List<EventShortResponseDto> eventsDto = events.stream()
+                .map(event -> EventMapper.mapEventToEventShortResponseDto(
+                        event,
+                        confirmedRequests.getOrDefault(event.getId(), 0L),
+                        views.getOrDefault(buildEventUri(requestURI, event.getId()), 0L)))
+                .toList();
 
         if (sort == EventSortType.VIEWS) {
             eventsDto = eventsDto.stream()
@@ -240,8 +261,9 @@ public class EventServiceImpl implements EventService {
         Event event = eventRepository.findByIdAndState(id, EventState.PUBLISHED).orElseThrow(
                 () -> new EntityNotFoundException("Событие не найдено по id=%s".formatted(id)));
 
-        EventFullResponseDto eventDto = EventMapper.mapEventToEventFullResponseDto(event);
-        eventDto.setViews(getViews(List.of(requestURI)).getOrDefault(requestURI, 0L));
+        long views = getViews(List.of(requestURI)).getOrDefault(requestURI, 0L);
+        EventFullResponseDto eventDto = EventMapper.mapEventToEventFullResponseDto(
+                event, getConfirmedCount(id), views);
 
         saveHit(requestURI, remoteAddr);
 
@@ -266,6 +288,36 @@ public class EventServiceImpl implements EventService {
             query.setFirstResult(from).setMaxResults(size);
         }
         return query.getResultList();
+    }
+
+    private long getConfirmedCount(Long eventId) {
+        return requestRepository.countByEventIdAndStatus(eventId, RequestStatus.CONFIRMED);
+    }
+
+    private Map<Long, Long> getConfirmedCounts(List<Long> eventIds) {
+        if (eventIds.isEmpty()) {
+            return Map.of();
+        }
+        return requestRepository.countByEventIdsAndStatus(eventIds, RequestStatus.CONFIRMED).stream()
+                .collect(Collectors.toMap(RequestCountProjection::getEventId, RequestCountProjection::getCount));
+    }
+
+    private long getViewsForEventId(Long eventId) {
+        String uri = buildEventUri(EVENTS_PATH, eventId);
+        return getViews(List.of(uri)).getOrDefault(uri, 0L);
+    }
+
+    private Map<Long, Long> getViewsForEventIds(List<Long> eventIds) {
+        if (eventIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, Long> viewsByUri = getViews(eventIds.stream()
+                .map(eventId -> buildEventUri(EVENTS_PATH, eventId))
+                .toList());
+        return eventIds.stream()
+                .collect(Collectors.toMap(
+                        eventId -> eventId,
+                        eventId -> viewsByUri.getOrDefault(buildEventUri(EVENTS_PATH, eventId), 0L)));
     }
 
     private Map<String, Long> getViews(List<String> uris) {
@@ -309,8 +361,11 @@ public class EventServiceImpl implements EventService {
         if (dto.getSize() <= 0) {
             throw new IllegalRequestParamException("Параметр size должен быть больше 0");
         }
-        if (dto.getRangeStart() != null && dto.getRangeEnd() != null
-                && dto.getRangeStart().isAfter(dto.getRangeEnd())) {
+        validateRange(dto.getRangeStart(), dto.getRangeEnd());
+    }
+
+    private void validateRange(LocalDateTime rangeStart, LocalDateTime rangeEnd) {
+        if (rangeStart != null && rangeEnd != null && rangeStart.isAfter(rangeEnd)) {
             throw new IllegalRequestParamException("rangeStart не может быть позже rangeEnd");
         }
     }

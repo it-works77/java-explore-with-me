@@ -7,7 +7,7 @@ import lombok.Data;
 import ru.practicum.stats.api.StatsApiConfig;
 
 import java.time.LocalDateTime;
-import java.util.Map;
+import java.util.List;
 
 @Data
 @Builder
@@ -16,7 +16,7 @@ public class ErrorResponse {
     private String reason;
     private String message;
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    private Map<String, String> errors;
+    private List<String> errors;
     @JsonFormat(pattern = StatsApiConfig.DATE_TIME_PATTERN)
     private LocalDateTime timestamp;
 }

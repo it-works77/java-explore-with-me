@@ -27,6 +27,9 @@ import ru.practicum.ewm.event.model.EventSortType;
 import ru.practicum.ewm.event.model.EventState;
 import ru.practicum.ewm.event.model.UserStateAction;
 import ru.practicum.ewm.event.repository.EventRepository;
+import ru.practicum.ewm.request.model.Request;
+import ru.practicum.ewm.request.model.RequestStatus;
+import ru.practicum.ewm.request.repository.RequestRepository;
 import ru.practicum.ewm.user.model.User;
 import ru.practicum.ewm.user.repository.UserRepository;
 import ru.practicum.stats.client.StatsClient;
@@ -60,6 +63,9 @@ class EventServiceImplIntegrationTest {
     @Autowired
     private CategoryRepository categoryRepository;
 
+    @Autowired
+    private RequestRepository requestRepository;
+
     @MockBean
     private StatsClient statsClient;
 
@@ -80,6 +86,7 @@ class EventServiceImplIntegrationTest {
     }
 
     private void clearDatabase() {
+        requestRepository.deleteAll();
         eventRepository.deleteAll();
         categoryRepository.deleteAll();
         userRepository.deleteAll();
@@ -576,6 +583,135 @@ class EventServiceImplIntegrationTest {
 
         assertThat(result).extracting(EventShortResponseDto::getId)
                 .containsExactly(paid.getId());
+    }
+
+    @Test
+    void get_fillsConfirmedRequestsAndViews() {
+        EventFullResponseDto created = eventService.add(initiator.getId(),
+                request("Concert", category, future(7), true));
+        User requester = saveUser("Petr", "petr@mail.ru");
+        saveConfirmedRequest(created.getId(), requester);
+
+        String eventUri = "/events/" + created.getId();
+        when(statsClient.getStats(any())).thenReturn(List.of(
+                StatsResponseDto.builder()
+                        .app("ewm-main-service")
+                        .uri(eventUri)
+                        .hits(4L)
+                        .build()));
+
+        EventFullResponseDto result = eventService.get(initiator.getId(), created.getId());
+
+        assertThat(result.getConfirmedRequests()).isEqualTo(1L);
+        assertThat(result.getViews()).isEqualTo(4L);
+    }
+
+    @Test
+    void searchPublic_fillsConfirmedRequests() {
+        EventFullResponseDto published = eventService.add(initiator.getId(),
+                request("Concert", category, future(7), true));
+        publish(published.getId());
+        User requester = saveUser("Petr", "petr@mail.ru");
+        saveConfirmedRequest(published.getId(), requester);
+
+        List<EventShortResponseDto> result = eventService.searchPublic(
+                QueryEventPublicRequestDto.builder().build(), "/events", "127.0.0.1");
+
+        assertThat(result).hasSize(1);
+        assertThat(result.getFirst().getConfirmedRequests()).isEqualTo(1L);
+    }
+
+    @Test
+    void searchPublic_onlyAvailable_excludesEventsWithReachedLimit() {
+        CreateEventRequestDto limited = request("Limited", category, future(7), true);
+        limited.setParticipantLimit(1);
+        CreateEventRequestDto available = request("Available", category, future(8), true);
+        available.setParticipantLimit(2);
+        EventFullResponseDto full = eventService.add(initiator.getId(), limited);
+        EventFullResponseDto free = eventService.add(initiator.getId(), available);
+        publish(full.getId());
+        publish(free.getId());
+
+        User requester = saveUser("Petr", "petr@mail.ru");
+        saveConfirmedRequest(full.getId(), requester);
+
+        List<EventShortResponseDto> result = eventService.searchPublic(
+                QueryEventPublicRequestDto.builder().onlyAvailable(true).build(),
+                "/events", "127.0.0.1");
+
+        assertThat(result).extracting(EventShortResponseDto::getId)
+                .contains(free.getId())
+                .doesNotContain(full.getId());
+    }
+
+    @Test
+    void searchPublic_onlyAvailable_keepsUnlimitedEvents() {
+        EventFullResponseDto published = eventService.add(initiator.getId(),
+                request("Concert", category, future(7), true));
+        publish(published.getId());
+
+        User requester = saveUser("Petr", "petr@mail.ru");
+        saveConfirmedRequest(published.getId(), requester);
+
+        List<EventShortResponseDto> result = eventService.searchPublic(
+                QueryEventPublicRequestDto.builder().onlyAvailable(true).build(),
+                "/events", "127.0.0.1");
+
+        assertThat(result).extracting(EventShortResponseDto::getId)
+                .containsExactly(published.getId());
+    }
+
+    @Test
+    void update_titleOfEventWithDateSoon_succeeds() {
+        Event event = savePendingEvent(LocalDateTime.now().plusMinutes(30));
+
+        EventFullResponseDto updated = eventService.update(initiator.getId(), event.getId(),
+                UpdateEventUserRequestDto.builder().title("Renamed").build());
+
+        assertThat(updated.getTitle()).isEqualTo("Renamed");
+    }
+
+    @Test
+    void update_moveEventWithDateSoonToFuture_succeeds() {
+        Event event = savePendingEvent(LocalDateTime.now().plusMinutes(30));
+        LocalDateTime newDate = future(7);
+
+        EventFullResponseDto updated = eventService.update(initiator.getId(), event.getId(),
+                UpdateEventUserRequestDto.builder().eventDate(newDate).build());
+
+        assertThat(updated.getEventDate()).isEqualTo(newDate);
+    }
+
+    @Test
+    void update_newEventDateTooSoon_throwsForbidden() {
+        Event event = savePendingEvent(future(7));
+
+        assertThrows(EntityUpdateForbiddenException.class, () -> eventService.update(initiator.getId(),
+                event.getId(), UpdateEventUserRequestDto.builder()
+                        .eventDate(LocalDateTime.now().plusHours(1))
+                        .build()));
+    }
+
+    @Test
+    void searchAdmin_rangeStartAfterRangeEnd_throwsBadRequest() {
+        assertThrows(IllegalRequestParamException.class, () -> eventService.searchAdmin(
+                QueryEventAdminRequestDto.builder()
+                        .rangeStart(future(10))
+                        .rangeEnd(future(5))
+                        .build()));
+    }
+
+    private User saveUser(String name, String email) {
+        return userRepository.save(User.builder().name(name).email(email).build());
+    }
+
+    private void saveConfirmedRequest(Long eventId, User requester) {
+        Event event = eventRepository.findById(eventId).orElseThrow();
+        requestRepository.save(Request.builder()
+                .event(event)
+                .requester(requester)
+                .status(RequestStatus.CONFIRMED)
+                .build());
     }
 
     private void publish(Long eventId) {

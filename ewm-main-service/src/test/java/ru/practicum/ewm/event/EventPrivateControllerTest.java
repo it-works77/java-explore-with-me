@@ -11,7 +11,13 @@ import ru.practicum.ewm.common.exception.EntityUpdateForbiddenException;
 import ru.practicum.ewm.event.dto.CreateEventRequestDto;
 import ru.practicum.ewm.event.dto.EventFullResponseDto;
 import ru.practicum.ewm.event.dto.EventShortResponseDto;
+import ru.practicum.ewm.request.RequestService;
+import ru.practicum.ewm.request.dto.EventRequestStatusUpdateRequestDto;
+import ru.practicum.ewm.request.dto.EventRequestStatusUpdateResultDto;
+import ru.practicum.ewm.request.dto.ParticipationRequestResponseDto;
+import ru.practicum.ewm.request.model.RequestStatus;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.hamcrest.Matchers.containsString;
@@ -46,6 +52,9 @@ class EventPrivateControllerTest {
     @MockBean
     private EventService eventService;
 
+    @MockBean
+    private RequestService requestService;
+
     @Test
     void add_validBody_returns201() throws Exception {
         when(eventService.add(eq(1L), any(CreateEventRequestDto.class)))
@@ -65,7 +74,7 @@ class EventPrivateControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(VALID_BODY.replace("Concert", "ab")))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors.title").exists());
+                .andExpect(jsonPath("$.errors[0]", containsString("Field: title")));
 
         verify(eventService, never()).add(any(), any());
     }
@@ -189,5 +198,77 @@ class EventPrivateControllerTest {
                 .andExpect(jsonPath("$.status").value("INTERNAL_SERVER_ERROR"))
                 .andExpect(jsonPath("$.message").value("Внутренняя ошибка сервера"))
                 .andExpect(content().string(not(containsString("secret internals"))));
+    }
+
+    @Test
+    void getEventParticipants_returnsRequests() throws Exception {
+        when(requestService.getEventParticipants(1L, 2L)).thenReturn(List.of(requestResponse()));
+
+        mockMvc.perform(get("/users/1/events/2/requests"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(3))
+                .andExpect(jsonPath("$[0].status").value("PENDING"));
+
+        verify(requestService).getEventParticipants(1L, 2L);
+    }
+
+    @Test
+    void updateRequestStatus_returnsResult() throws Exception {
+        when(requestService.updateRequestStatus(eq(1L), eq(2L), any(EventRequestStatusUpdateRequestDto.class)))
+                .thenReturn(EventRequestStatusUpdateResultDto.builder()
+                        .confirmedRequests(List.of(requestResponse()))
+                        .rejectedRequests(List.of())
+                        .build());
+
+        mockMvc.perform(patch("/users/1/events/2/requests")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"requestIds\":[3],\"status\":\"CONFIRMED\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.confirmedRequests.length()").value(1))
+                .andExpect(jsonPath("$.rejectedRequests.length()").value(0));
+
+        verify(requestService).updateRequestStatus(eq(1L), eq(2L), any(EventRequestStatusUpdateRequestDto.class));
+    }
+
+    @Test
+    void updateRequestStatus_emptyRequestIds_returns400() throws Exception {
+        mockMvc.perform(patch("/users/1/events/2/requests")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"requestIds\":[],\"status\":\"CONFIRMED\"}"))
+                .andExpect(status().isBadRequest());
+
+        verify(requestService, never()).updateRequestStatus(any(), any(), any());
+    }
+
+    @Test
+    void updateRequestStatus_missingStatus_returns400() throws Exception {
+        mockMvc.perform(patch("/users/1/events/2/requests")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"requestIds\":[3]}"))
+                .andExpect(status().isBadRequest());
+
+        verify(requestService, never()).updateRequestStatus(any(), any(), any());
+    }
+
+    @Test
+    void updateRequestStatus_serviceConflict_returns409() throws Exception {
+        when(requestService.updateRequestStatus(eq(1L), eq(2L), any(EventRequestStatusUpdateRequestDto.class)))
+                .thenThrow(new EntityUpdateForbiddenException("limit reached"));
+
+        mockMvc.perform(patch("/users/1/events/2/requests")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"requestIds\":[3],\"status\":\"CONFIRMED\"}"))
+                .andExpect(status().isConflict());
+    }
+
+    private ParticipationRequestResponseDto requestResponse() {
+        return ParticipationRequestResponseDto.builder()
+                .id(3L)
+                .event(2L)
+                .requester(5L)
+                .status(RequestStatus.PENDING)
+                .created(LocalDateTime.of(2026, 11, 28, 12, 30, 0))
+                .build();
     }
 }

@@ -40,7 +40,7 @@ public class UserAdminController {
 
     @DeleteMapping("/{userId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void delete(@PathVariable Long userId) {
+    public void delete(@PathVariable @Positive Long userId) {
         userService.remove(userId);
     }
 }
