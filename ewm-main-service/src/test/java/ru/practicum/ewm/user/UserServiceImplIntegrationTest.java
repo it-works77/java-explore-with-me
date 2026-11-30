@@ -8,6 +8,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 import ru.practicum.ewm.common.exception.EntityAlreadyExistsException;
 import ru.practicum.ewm.common.exception.EntityNotFoundException;
+import ru.practicum.ewm.compilation.repository.CompilationRepository;
 import ru.practicum.ewm.request.repository.RequestRepository;
 import ru.practicum.ewm.user.dto.UserCreateRequestDto;
 import ru.practicum.ewm.user.dto.UserFullResponseDto;
@@ -27,9 +28,11 @@ class UserServiceImplIntegrationTest {
     private final UserService userService;
     private final UserRepository userRepository;
     private final RequestRepository requestRepository;
+    private final CompilationRepository compilationRepository;
 
     @BeforeEach
     void clearDatabase() {
+        compilationRepository.deleteAll();
         requestRepository.deleteAll();
         userRepository.deleteAll();
     }

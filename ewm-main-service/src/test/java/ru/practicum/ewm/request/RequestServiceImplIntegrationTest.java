@@ -10,6 +10,7 @@ import ru.practicum.ewm.category.model.Category;
 import ru.practicum.ewm.category.repository.CategoryRepository;
 import ru.practicum.ewm.common.exception.EntityNotFoundException;
 import ru.practicum.ewm.common.exception.EntityUpdateForbiddenException;
+import ru.practicum.ewm.compilation.repository.CompilationRepository;
 import ru.practicum.ewm.event.model.Event;
 import ru.practicum.ewm.event.model.EventState;
 import ru.practicum.ewm.event.repository.EventRepository;
@@ -47,6 +48,9 @@ class RequestServiceImplIntegrationTest {
 
     @Autowired
     private UserRepository userRepository;
+
+    @Autowired
+    private CompilationRepository compilationRepository;
 
     private User initiator;
     private User requester;
@@ -485,6 +489,7 @@ class RequestServiceImplIntegrationTest {
     }
 
     private void clearDatabase() {
+        compilationRepository.deleteAll();
         requestRepository.deleteAll();
         eventRepository.deleteAll();
         categoryRepository.deleteAll();

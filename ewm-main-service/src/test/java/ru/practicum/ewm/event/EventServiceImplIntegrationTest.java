@@ -13,6 +13,7 @@ import ru.practicum.ewm.category.repository.CategoryRepository;
 import ru.practicum.ewm.common.exception.EntityNotFoundException;
 import ru.practicum.ewm.common.exception.EntityUpdateForbiddenException;
 import ru.practicum.ewm.common.exception.IllegalRequestParamException;
+import ru.practicum.ewm.compilation.repository.CompilationRepository;
 import ru.practicum.ewm.event.dto.CreateEventRequestDto;
 import ru.practicum.ewm.event.dto.EventFullResponseDto;
 import ru.practicum.ewm.event.dto.EventShortResponseDto;
@@ -66,6 +67,9 @@ class EventServiceImplIntegrationTest {
     @Autowired
     private RequestRepository requestRepository;
 
+    @Autowired
+    private CompilationRepository compilationRepository;
+
     @MockBean
     private StatsClient statsClient;
 
@@ -86,6 +90,7 @@ class EventServiceImplIntegrationTest {
     }
 
     private void clearDatabase() {
+        compilationRepository.deleteAll();
         requestRepository.deleteAll();
         eventRepository.deleteAll();
         categoryRepository.deleteAll();

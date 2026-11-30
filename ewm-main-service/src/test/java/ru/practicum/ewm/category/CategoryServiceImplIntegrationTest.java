@@ -11,6 +11,7 @@ import ru.practicum.ewm.category.dto.CategoryResponseDto;
 import ru.practicum.ewm.category.model.Category;
 import ru.practicum.ewm.category.repository.CategoryRepository;
 import ru.practicum.ewm.common.exception.EntityNotFoundException;
+import ru.practicum.ewm.compilation.repository.CompilationRepository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -25,8 +26,12 @@ class CategoryServiceImplIntegrationTest {
     @Autowired
     private CategoryRepository categoryRepository;
 
+    @Autowired
+    private CompilationRepository compilationRepository;
+
     @BeforeEach
     void clearDatabase() {
+        compilationRepository.deleteAll();
         categoryRepository.deleteAll();
     }
 
