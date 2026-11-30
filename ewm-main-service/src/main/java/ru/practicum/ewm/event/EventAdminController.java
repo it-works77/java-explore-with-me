@@ -1,5 +1,6 @@
 package ru.practicum.ewm.event;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import lombok.RequiredArgsConstructor;
@@ -54,7 +55,7 @@ public class EventAdminController {
 
     @PatchMapping("/{eventId}")
     public EventFullResponseDto update(@PathVariable @Positive Long eventId,
-                                       @RequestBody UpdateEventAdminRequestDto dto) {
+                                       @Valid @RequestBody UpdateEventAdminRequestDto dto) {
         return eventService.updateByAdmin(eventId, dto);
     }
 }

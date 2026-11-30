@@ -35,6 +35,7 @@ import ru.practicum.ewm.user.model.User;
 import ru.practicum.ewm.user.repository.UserRepository;
 import ru.practicum.stats.client.StatsClient;
 import ru.practicum.stats.client.exception.StatsClientException;
+import ru.practicum.stats.dto.GetStatsRequestDto;
 import ru.practicum.stats.dto.SaveStatsRequestDto;
 import ru.practicum.stats.dto.StatsResponseDto;
 
@@ -44,6 +45,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -524,6 +526,10 @@ class EventServiceImplIntegrationTest {
         assertThat(result.getState()).isEqualTo(EventState.PUBLISHED);
         assertThat(result.getPublishedOn()).isNotNull();
         assertThat(result.getViews()).isEqualTo(7L);
+
+        ArgumentCaptor<GetStatsRequestDto> statsCaptor = ArgumentCaptor.forClass(GetStatsRequestDto.class);
+        verify(statsClient, atLeastOnce()).getStats(statsCaptor.capture());
+        assertThat(statsCaptor.getValue().isUnique()).isTrue();
 
         ArgumentCaptor<SaveStatsRequestDto> captor = ArgumentCaptor.forClass(SaveStatsRequestDto.class);
         verify(statsClient).saveHit(captor.capture());

@@ -80,6 +80,27 @@ class EventPrivateControllerTest {
     }
 
     @Test
+    void add_pastEventDate_returns400() throws Exception {
+        mockMvc.perform(post("/users/1/events")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_BODY.replace("2026-12-31 15:10:05", "2020-01-01 00:00:00")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0]", containsString("Field: eventDate")));
+
+        verify(eventService, never()).add(any(), any());
+    }
+
+    @Test
+    void update_pastEventDate_returns400() throws Exception {
+        mockMvc.perform(patch("/users/1/events/2")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"eventDate\":\"2020-01-01 00:00:00\"}"))
+                .andExpect(status().isBadRequest());
+
+        verify(eventService, never()).update(any(), any(), any());
+    }
+
+    @Test
     void add_missingLocation_returns400() throws Exception {
         mockMvc.perform(post("/users/1/events")
                         .contentType(MediaType.APPLICATION_JSON)

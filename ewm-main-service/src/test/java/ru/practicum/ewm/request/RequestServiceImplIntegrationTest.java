@@ -73,7 +73,7 @@ class RequestServiceImplIntegrationTest {
 
     @Test
     void create_publishedEventWithModeration_createsPendingRequest() {
-        Event event = saveEvent(initiator, EventState.PUBLISHED, true, 0);
+        Event event = saveEvent(initiator, EventState.PUBLISHED, true, 10);
 
         ParticipationRequestResponseDto result = requestService.create(requester.getId(), event.getId());
 
@@ -86,6 +86,17 @@ class RequestServiceImplIntegrationTest {
         Request saved = requestRepository.findById(result.getId()).orElseThrow();
         assertThat(saved.getStatus()).isEqualTo(RequestStatus.PENDING);
         assertThat(saved.getCreated()).isNotNull();
+    }
+
+    @Test
+    void create_zeroParticipantLimit_createsConfirmedRequest() {
+        Event event = saveEvent(initiator, EventState.PUBLISHED, true, 0);
+
+        ParticipationRequestResponseDto result = requestService.create(requester.getId(), event.getId());
+
+        assertThat(result.getStatus()).isEqualTo(RequestStatus.CONFIRMED);
+        assertThat(requestRepository.findById(result.getId()).orElseThrow().getStatus())
+                .isEqualTo(RequestStatus.CONFIRMED);
     }
 
     @Test
@@ -129,7 +140,7 @@ class RequestServiceImplIntegrationTest {
 
     @Test
     void create_afterCancel_createsNewRequest() {
-        Event event = saveEvent(initiator, EventState.PUBLISHED, true, 0);
+        Event event = saveEvent(initiator, EventState.PUBLISHED, true, 10);
         ParticipationRequestResponseDto canceled = requestService.create(requester.getId(), event.getId());
         requestService.cancel(requester.getId(), canceled.getId());
 
@@ -227,7 +238,7 @@ class RequestServiceImplIntegrationTest {
 
     @Test
     void cancel_foreignRequest_throwsNotFound() {
-        Event event = saveEvent(initiator, EventState.PUBLISHED, true, 0);
+        Event event = saveEvent(initiator, EventState.PUBLISHED, true, 10);
         ParticipationRequestResponseDto created = requestService.create(requester.getId(), event.getId());
 
         assertThrows(EntityNotFoundException.class,
@@ -281,7 +292,7 @@ class RequestServiceImplIntegrationTest {
 
     @Test
     void getAll_afterCancelAndNewRequest_returnsBothRequests() {
-        Event event = saveEvent(initiator, EventState.PUBLISHED, true, 0);
+        Event event = saveEvent(initiator, EventState.PUBLISHED, true, 10);
         ParticipationRequestResponseDto canceled = requestService.create(requester.getId(), event.getId());
         requestService.cancel(requester.getId(), canceled.getId());
         requestService.create(requester.getId(), event.getId());
@@ -337,7 +348,7 @@ class RequestServiceImplIntegrationTest {
 
     @Test
     void updateRequestStatus_confirmPending_confirmsIt() {
-        Event event = saveEvent(initiator, EventState.PUBLISHED, true, 0);
+        Event event = saveEvent(initiator, EventState.PUBLISHED, true, 10);
         ParticipationRequestResponseDto created = requestService.create(requester.getId(), event.getId());
 
         EventRequestStatusUpdateResultDto result = requestService.updateRequestStatus(
@@ -352,7 +363,7 @@ class RequestServiceImplIntegrationTest {
 
     @Test
     void updateRequestStatus_rejectPending_rejectsIt() {
-        Event event = saveEvent(initiator, EventState.PUBLISHED, true, 0);
+        Event event = saveEvent(initiator, EventState.PUBLISHED, true, 10);
         ParticipationRequestResponseDto created = requestService.create(requester.getId(), event.getId());
 
         EventRequestStatusUpdateResultDto result = requestService.updateRequestStatus(
@@ -367,7 +378,7 @@ class RequestServiceImplIntegrationTest {
 
     @Test
     void updateRequestStatus_nonPendingRequest_throwsConflict() {
-        Event event = saveEvent(initiator, EventState.PUBLISHED, true, 0);
+        Event event = saveEvent(initiator, EventState.PUBLISHED, true, 10);
         ParticipationRequestResponseDto created = requestService.create(requester.getId(), event.getId());
         requestService.updateRequestStatus(initiator.getId(), event.getId(),
                 updateRequest(List.of(created.getId()), RequestStatusUpdateAction.CONFIRMED));
@@ -414,8 +425,8 @@ class RequestServiceImplIntegrationTest {
     }
 
     @Test
-    void updateRequestStatus_unlimitedEvent_confirmsAllSelected() {
-        Event event = saveEvent(initiator, EventState.PUBLISHED, true, 0);
+    void updateRequestStatus_withSpareCapacity_confirmsAllSelected() {
+        Event event = saveEvent(initiator, EventState.PUBLISHED, true, 10);
         ParticipationRequestResponseDto first = requestService.create(requester.getId(), event.getId());
         ParticipationRequestResponseDto second = requestService.create(another.getId(), event.getId());
 

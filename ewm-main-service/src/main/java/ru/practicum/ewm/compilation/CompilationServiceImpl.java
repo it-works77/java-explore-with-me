@@ -171,6 +171,7 @@ public class CompilationServiceImpl implements CompilationService {
                     .start(STATS_START)
                     .end(LocalDateTime.now())
                     .uris(uris)
+                    .unique(true)
                     .build());
             Map<String, Long> viewsByUri = stats.stream()
                     .filter(stat -> STATS_APP_NAME.equals(stat.getApp()))

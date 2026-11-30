@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Future;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
@@ -35,6 +36,7 @@ public class CreateEventRequestDto {
     private Long category;
 
     @NotNull
+    @Future
     @JsonFormat(pattern = StatsApiConfig.DATE_TIME_PATTERN)
     private LocalDateTime eventDate;
 

@@ -158,4 +158,46 @@ class EventAdminControllerTest {
 
         verify(eventService, never()).updateByAdmin(any(), any());
     }
+
+    @Test
+    void update_shortTitle_returns400() throws Exception {
+        mockMvc.perform(patch("/admin/events/1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"ab\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0]").exists());
+
+        verify(eventService, never()).updateByAdmin(any(), any());
+    }
+
+    @Test
+    void update_longDescription_returns400() throws Exception {
+        mockMvc.perform(patch("/admin/events/1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"description\":\"" + "x".repeat(7001) + "\"}"))
+                .andExpect(status().isBadRequest());
+
+        verify(eventService, never()).updateByAdmin(any(), any());
+    }
+
+    @Test
+    void update_shortAnnotation_returns400() throws Exception {
+        mockMvc.perform(patch("/admin/events/1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"annotation\":\"short\"}"))
+                .andExpect(status().isBadRequest());
+
+        verify(eventService, never()).updateByAdmin(any(), any());
+    }
+
+    @Test
+    void update_pastEventDate_returns400() throws Exception {
+        mockMvc.perform(patch("/admin/events/1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"eventDate\":\"2020-01-01 00:00:00\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0]").exists());
+
+        verify(eventService, never()).updateByAdmin(any(), any());
+    }
 }

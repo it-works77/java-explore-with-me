@@ -77,11 +77,13 @@ public class RequestServiceImpl implements RequestService {
             }
         }
 
-        // если пре-модерация отключена, заявка сразу подтверждается
+        // если лимит равен 0 или пре-модерация отключена, заявка сразу подтверждается
         Request request = Request.builder()
                 .event(event)
                 .requester(user)
-                .status(event.isRequestModeration() ? RequestStatus.PENDING : RequestStatus.CONFIRMED)
+                .status(event.getParticipantLimit() == 0 || !event.isRequestModeration()
+                        ? RequestStatus.CONFIRMED
+                        : RequestStatus.PENDING)
                 .build();
         requestRepository.save(request);
         return RequestMapper.mapRequestToParticipationRequestResponseDto(request);
