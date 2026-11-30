@@ -292,6 +292,175 @@ class RequestServiceImplIntegrationTest {
         assertThrows(EntityNotFoundException.class, () -> requestService.getAll(999L));
     }
 
+    @Test
+    void getEventParticipants_returnsOnlyRequestsOfEvent() {
+        Event first = saveEvent(initiator, EventState.PUBLISHED, true, 0);
+        Event second = saveEvent(initiator, EventState.PUBLISHED, true, 0);
+        requestService.create(requester.getId(), first.getId());
+        requestService.create(another.getId(), first.getId());
+        requestService.create(requester.getId(), second.getId());
+
+        List<ParticipationRequestResponseDto> result =
+                requestService.getEventParticipants(initiator.getId(), first.getId());
+
+        assertThat(result).hasSize(2);
+        assertThat(result).extracting(ParticipationRequestResponseDto::getEvent)
+                .containsExactly(first.getId(), first.getId());
+        assertThat(result).extracting(ParticipationRequestResponseDto::getRequester)
+                .containsExactlyInAnyOrder(requester.getId(), another.getId());
+    }
+
+    @Test
+    void getEventParticipants_noRequests_returnsEmptyList() {
+        Event event = saveEvent(initiator, EventState.PUBLISHED, true, 0);
+
+        assertThat(requestService.getEventParticipants(initiator.getId(), event.getId())).isEmpty();
+    }
+
+    @Test
+    void getEventParticipants_foreignEvent_throwsNotFound() {
+        Event event = saveEvent(initiator, EventState.PUBLISHED, true, 0);
+
+        assertThrows(EntityNotFoundException.class,
+                () -> requestService.getEventParticipants(another.getId(), event.getId()));
+    }
+
+    @Test
+    void getEventParticipants_unknownEvent_throwsNotFound() {
+        assertThrows(EntityNotFoundException.class,
+                () -> requestService.getEventParticipants(initiator.getId(), 999L));
+    }
+
+    @Test
+    void updateRequestStatus_confirmPending_confirmsIt() {
+        Event event = saveEvent(initiator, EventState.PUBLISHED, true, 0);
+        ParticipationRequestResponseDto created = requestService.create(requester.getId(), event.getId());
+
+        EventRequestStatusUpdateResultDto result = requestService.updateRequestStatus(
+                initiator.getId(), event.getId(), updateRequest(List.of(created.getId()), RequestStatusUpdateAction.CONFIRMED));
+
+        assertThat(result.getConfirmedRequests()).extracting(ParticipationRequestResponseDto::getId)
+                .containsExactly(created.getId());
+        assertThat(result.getRejectedRequests()).isEmpty();
+        assertThat(requestRepository.findById(created.getId()).orElseThrow().getStatus())
+                .isEqualTo(RequestStatus.CONFIRMED);
+    }
+
+    @Test
+    void updateRequestStatus_rejectPending_rejectsIt() {
+        Event event = saveEvent(initiator, EventState.PUBLISHED, true, 0);
+        ParticipationRequestResponseDto created = requestService.create(requester.getId(), event.getId());
+
+        EventRequestStatusUpdateResultDto result = requestService.updateRequestStatus(
+                initiator.getId(), event.getId(), updateRequest(List.of(created.getId()), RequestStatusUpdateAction.REJECTED));
+
+        assertThat(result.getConfirmedRequests()).isEmpty();
+        assertThat(result.getRejectedRequests()).extracting(ParticipationRequestResponseDto::getId)
+                .containsExactly(created.getId());
+        assertThat(requestRepository.findById(created.getId()).orElseThrow().getStatus())
+                .isEqualTo(RequestStatus.REJECTED);
+    }
+
+    @Test
+    void updateRequestStatus_nonPendingRequest_throwsConflict() {
+        Event event = saveEvent(initiator, EventState.PUBLISHED, true, 0);
+        ParticipationRequestResponseDto created = requestService.create(requester.getId(), event.getId());
+        requestService.updateRequestStatus(initiator.getId(), event.getId(),
+                updateRequest(List.of(created.getId()), RequestStatusUpdateAction.CONFIRMED));
+
+        assertThrows(EntityUpdateForbiddenException.class, () -> requestService.updateRequestStatus(
+                initiator.getId(), event.getId(),
+                updateRequest(List.of(created.getId()), RequestStatusUpdateAction.CONFIRMED)));
+    }
+
+    @Test
+    void updateRequestStatus_limitAlreadyReached_throwsConflict() {
+        Event event = saveEvent(initiator, EventState.PUBLISHED, false, 1);
+        requestService.create(requester.getId(), event.getId());
+        Request pending = requestRepository.save(Request.builder()
+                .event(event)
+                .requester(another)
+                .status(RequestStatus.PENDING)
+                .build());
+
+        assertThrows(EntityUpdateForbiddenException.class, () -> requestService.updateRequestStatus(
+                initiator.getId(), event.getId(),
+                updateRequest(List.of(pending.getId()), RequestStatusUpdateAction.CONFIRMED)));
+    }
+
+    @Test
+    void updateRequestStatus_lastPlace_rejectsRemainingPending() {
+        Event event = saveEvent(initiator, EventState.PUBLISHED, true, 2);
+        User third = saveUser("Third", "third@mail.ru");
+        ParticipationRequestResponseDto first = requestService.create(requester.getId(), event.getId());
+        ParticipationRequestResponseDto second = requestService.create(another.getId(), event.getId());
+        ParticipationRequestResponseDto excess = requestService.create(third.getId(), event.getId());
+
+        EventRequestStatusUpdateResultDto result = requestService.updateRequestStatus(
+                initiator.getId(), event.getId(),
+                updateRequest(List.of(first.getId(), second.getId()), RequestStatusUpdateAction.CONFIRMED));
+
+        assertThat(result.getConfirmedRequests()).hasSize(2);
+        assertThat(result.getRejectedRequests()).extracting(ParticipationRequestResponseDto::getId)
+                .containsExactly(excess.getId());
+        assertThat(requestRepository.findById(excess.getId()).orElseThrow().getStatus())
+                .isEqualTo(RequestStatus.REJECTED);
+        assertThat(requestRepository.countByEventIdAndStatus(event.getId(), RequestStatus.CONFIRMED))
+                .isEqualTo(2);
+    }
+
+    @Test
+    void updateRequestStatus_unlimitedEvent_confirmsAllSelected() {
+        Event event = saveEvent(initiator, EventState.PUBLISHED, true, 0);
+        ParticipationRequestResponseDto first = requestService.create(requester.getId(), event.getId());
+        ParticipationRequestResponseDto second = requestService.create(another.getId(), event.getId());
+
+        EventRequestStatusUpdateResultDto result = requestService.updateRequestStatus(
+                initiator.getId(), event.getId(),
+                updateRequest(List.of(first.getId(), second.getId()), RequestStatusUpdateAction.CONFIRMED));
+
+        assertThat(result.getConfirmedRequests()).hasSize(2);
+        assertThat(result.getRejectedRequests()).isEmpty();
+    }
+
+    @Test
+    void updateRequestStatus_requestOfAnotherEvent_throwsNotFound() {
+        Event first = saveEvent(initiator, EventState.PUBLISHED, true, 0);
+        Event second = saveEvent(initiator, EventState.PUBLISHED, true, 0);
+        ParticipationRequestResponseDto request = requestService.create(requester.getId(), second.getId());
+
+        assertThrows(EntityNotFoundException.class, () -> requestService.updateRequestStatus(
+                initiator.getId(), first.getId(),
+                updateRequest(List.of(request.getId()), RequestStatusUpdateAction.CONFIRMED)));
+    }
+
+    @Test
+    void updateRequestStatus_foreignEvent_throwsNotFound() {
+        Event event = saveEvent(initiator, EventState.PUBLISHED, true, 0);
+        ParticipationRequestResponseDto created = requestService.create(requester.getId(), event.getId());
+
+        assertThrows(EntityNotFoundException.class, () -> requestService.updateRequestStatus(
+                another.getId(), event.getId(),
+                updateRequest(List.of(created.getId()), RequestStatusUpdateAction.CONFIRMED)));
+    }
+
+    @Test
+    void updateRequestStatus_emptyIds_throwsBadRequest() {
+        Event event = saveEvent(initiator, EventState.PUBLISHED, true, 0);
+
+        assertThrows(ru.practicum.ewm.common.exception.IllegalRequestParamException.class,
+                () -> requestService.updateRequestStatus(
+                        initiator.getId(), event.getId(),
+                        updateRequest(List.of(), RequestStatusUpdateAction.CONFIRMED)));
+    }
+
+    private EventRequestStatusUpdateRequestDto updateRequest(List<Long> ids, RequestStatusUpdateAction action) {
+        return EventRequestStatusUpdateRequestDto.builder()
+                .requestIds(ids)
+                .status(action)
+                .build();
+    }
+
     private User saveUser(String name, String email) {
         return userRepository.save(User.builder().name(name).email(email).build());
     }
