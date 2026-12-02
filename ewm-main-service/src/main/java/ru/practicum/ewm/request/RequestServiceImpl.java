@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import ru.practicum.ewm.common.exception.EntityAlreadyExistsException;
 import ru.practicum.ewm.common.exception.EntityNotFoundException;
 import ru.practicum.ewm.common.exception.EntityUpdateForbiddenException;
 import ru.practicum.ewm.common.exception.IllegalRequestParamException;
@@ -58,10 +59,10 @@ public class RequestServiceImpl implements RequestService {
         }
 
         // нельзя добавить повторный запрос, пока предыдущий не отменён (409).
-        if (requestRepository.existsByEventIdAndRequesterIdAndStatusNot(
-                eventId, userId, RequestStatus.CANCELED)) {
-            log.info("Active request already exists for user {} and event {}", userId, eventId);
-            throw new EntityUpdateForbiddenException(
+        if (requestRepository.existsByEventIdAndRequesterId(
+                eventId, userId)) {
+            log.info("Requests already exists for user {} and event {}. Can't create new one", userId, eventId);
+            throw new EntityAlreadyExistsException(
                     "Запрос на участие в событии с id=%d уже существует".formatted(eventId));
         }
 

@@ -8,6 +8,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 import ru.practicum.ewm.category.model.Category;
 import ru.practicum.ewm.category.repository.CategoryRepository;
+import ru.practicum.ewm.common.exception.EntityAlreadyExistsException;
 import ru.practicum.ewm.common.exception.EntityNotFoundException;
 import ru.practicum.ewm.common.exception.EntityUpdateForbiddenException;
 import ru.practicum.ewm.compilation.repository.CompilationRepository;
@@ -133,25 +134,20 @@ class RequestServiceImplIntegrationTest {
         Event event = saveEvent(initiator, EventState.PUBLISHED, true, 0);
         requestService.create(requester.getId(), event.getId());
 
-        assertThrows(EntityUpdateForbiddenException.class,
+        assertThrows(EntityAlreadyExistsException.class,
                 () -> requestService.create(requester.getId(), event.getId()));
         assertThat(requestRepository.findAll()).hasSize(1);
     }
 
     @Test
-    void create_afterCancel_createsNewRequest() {
+    void create_afterCancel_throwsConflict() {
         Event event = saveEvent(initiator, EventState.PUBLISHED, true, 10);
         ParticipationRequestResponseDto canceled = requestService.create(requester.getId(), event.getId());
         requestService.cancel(requester.getId(), canceled.getId());
 
-        ParticipationRequestResponseDto createdAgain =
-                requestService.create(requester.getId(), event.getId());
-
-        assertThat(createdAgain.getId()).isNotEqualTo(canceled.getId());
-        assertThat(createdAgain.getStatus()).isEqualTo(RequestStatus.PENDING);
-        assertThat(requestRepository.findAll()).hasSize(2);
-        assertThat(requestRepository.findById(canceled.getId()).orElseThrow().getStatus())
-                .isEqualTo(RequestStatus.CANCELED);
+        assertThrows(EntityAlreadyExistsException.class,
+                () -> requestService.create(requester.getId(), event.getId()));
+        assertThat(requestRepository.findAll()).hasSize(1);
     }
 
     @Test
@@ -291,15 +287,14 @@ class RequestServiceImplIntegrationTest {
     }
 
     @Test
-    void getAll_afterCancelAndNewRequest_returnsBothRequests() {
+    void getAll_afterCancel_returnsOnlyCanceledRequest() {
         Event event = saveEvent(initiator, EventState.PUBLISHED, true, 10);
         ParticipationRequestResponseDto canceled = requestService.create(requester.getId(), event.getId());
         requestService.cancel(requester.getId(), canceled.getId());
-        requestService.create(requester.getId(), event.getId());
 
         assertThat(requestService.getAll(requester.getId()))
                 .extracting(ParticipationRequestResponseDto::getStatus)
-                .containsExactlyInAnyOrder(RequestStatus.CANCELED, RequestStatus.PENDING);
+                .containsExactly(RequestStatus.CANCELED);
     }
 
     @Test

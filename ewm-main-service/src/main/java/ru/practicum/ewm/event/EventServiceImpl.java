@@ -435,6 +435,12 @@ public class EventServiceImpl implements EventService {
             event.setCategory(category);
         }
         if (dto.getEventDate() != null) {
+            if (event.getPublishedOn() != null &&
+                    dto.getEventDate().isBefore(event.getPublishedOn().plusHours(MIN_ADMIN_HOURS_BEFORE_EVENT_DATE))) {
+                throw new EntityUpdateForbiddenException("Событие не может быть изменено: " +
+                        "дата начала события не может быть раньше, чем через %s час(а) от даты публикации"
+                                .formatted(MIN_ADMIN_HOURS_BEFORE_EVENT_DATE));
+            }
             event.setEventDate(dto.getEventDate());
         }
 

@@ -14,7 +14,7 @@ public interface RequestRepository extends JpaRepository<Request, Long> {
 
     Optional<Request> findByIdAndRequesterId(Long id, Long requesterId);
 
-    boolean existsByEventIdAndRequesterIdAndStatusNot(Long eventId, Long requesterId, RequestStatus status);
+    boolean existsByEventIdAndRequesterId(Long eventId, Long requesterId);
 
     long countByEventIdAndStatus(Long eventId, RequestStatus requestStatus);
 

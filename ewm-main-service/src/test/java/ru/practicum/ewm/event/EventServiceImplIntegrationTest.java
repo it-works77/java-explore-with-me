@@ -356,6 +356,38 @@ class EventServiceImplIntegrationTest {
     }
 
     @Test
+    void updateByAdmin_publishedEvent_moveDateBeforeHourAfterPublication_throwsForbidden() {
+        Event event = savePublishedEvent(LocalDateTime.now().plusDays(7), LocalDateTime.now());
+
+        assertThrows(EntityUpdateForbiddenException.class, () -> eventService.updateByAdmin(event.getId(),
+                UpdateEventAdminRequestDto.builder()
+                        .eventDate(LocalDateTime.now().plusMinutes(30))
+                        .build()));
+    }
+
+    @Test
+    void updateByAdmin_publishedEvent_moveDateAfterHourAfterPublication_updatesDate() {
+        LocalDateTime publishedOn = LocalDateTime.now().minusHours(2);
+        Event event = savePublishedEvent(LocalDateTime.now().plusDays(7), publishedOn);
+        LocalDateTime newDate = LocalDateTime.now().plusDays(1);
+
+        EventFullResponseDto updated = eventService.updateByAdmin(event.getId(),
+                UpdateEventAdminRequestDto.builder().eventDate(newDate).build());
+
+        assertThat(updated.getEventDate()).isEqualTo(newDate);
+    }
+
+    @Test
+    void updateByAdmin_justPublishedEvent_editTitle_updatesTitle() {
+        Event event = savePublishedEvent(LocalDateTime.now().plusDays(7), LocalDateTime.now());
+
+        EventFullResponseDto updated = eventService.updateByAdmin(event.getId(),
+                UpdateEventAdminRequestDto.builder().title("Renamed").build());
+
+        assertThat(updated.getTitle()).isEqualTo("Renamed");
+    }
+
+    @Test
     void searchPublic_setsViewsFromStatsAndSavesSingleHitForListEndpoint() {
         EventFullResponseDto published = eventService.add(initiator.getId(),
                 request("Published", category, future(8), true));
@@ -745,6 +777,10 @@ class EventServiceImplIntegrationTest {
     }
 
     private Event savePublishedEvent(LocalDateTime eventDate) {
+        return savePublishedEvent(eventDate, LocalDateTime.now());
+    }
+
+    private Event savePublishedEvent(LocalDateTime eventDate, LocalDateTime publishedOn) {
         return eventRepository.save(Event.builder()
                 .title("Published")
                 .annotation("Достаточно длинная аннотация события")
@@ -756,7 +792,7 @@ class EventServiceImplIntegrationTest {
                 .longitude(37.62)
                 .requestModeration(true)
                 .state(EventState.PUBLISHED)
-                .publishedOn(LocalDateTime.now())
+                .publishedOn(publishedOn)
                 .build());
     }
 
