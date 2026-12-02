@@ -22,4 +22,12 @@ public interface CompilationRepository extends JpaRepository<Compilation, Long> 
     List<Compilation> findAllByPinnedWithPagination(@Param("pinned") boolean pinned,
                                                     @Param("offset") int offset,
                                                     @Param("size") int size);
+
+    @Query("SELECT DISTINCT c " +
+            "FROM Compilation c " +
+            "LEFT JOIN FETCH c.events e " +
+            "LEFT JOIN FETCH e.category " +
+            "LEFT JOIN FETCH e.initiator " +
+            "WHERE c.id IN :compilationIds")
+    List<Compilation> findAllByIdWithEvents(@Param("compilationIds") List<Long> compilationIds);
 }

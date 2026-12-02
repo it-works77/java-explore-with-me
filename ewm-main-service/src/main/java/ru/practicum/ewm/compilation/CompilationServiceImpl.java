@@ -12,8 +12,6 @@ import ru.practicum.ewm.compilation.dto.UpdateCompilationRequestDto;
 import ru.practicum.ewm.compilation.mapper.CompilationMapper;
 import ru.practicum.ewm.compilation.model.Compilation;
 import ru.practicum.ewm.compilation.repository.CompilationRepository;
-import ru.practicum.ewm.event.dto.EventShortResponseDto;
-import ru.practicum.ewm.event.mapper.EventMapper;
 import ru.practicum.ewm.event.model.Event;
 import ru.practicum.ewm.event.model.EventState;
 import ru.practicum.ewm.event.repository.EventRepository;
@@ -26,6 +24,7 @@ import ru.practicum.stats.dto.GetStatsRequestDto;
 import ru.practicum.stats.dto.StatsResponseDto;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -111,9 +110,7 @@ public class CompilationServiceImpl implements CompilationService {
                 ? compilationRepository.findAllWithPagination(from, size)
                 : compilationRepository.findAllByPinnedWithPagination(pinned, from, size);
 
-        return compilations.stream()
-                .map(compilation -> toDto(compilation, true))
-                .toList();
+        return mapDtos(compilations, true);
     }
 
     private Compilation findCompilation(Long compId) {
@@ -134,21 +131,55 @@ public class CompilationServiceImpl implements CompilationService {
     }
 
     private CompilationResponseDto toDto(Compilation compilation, boolean publishedOnly) {
-        List<Event> events = compilation.getEvents().stream()
-                .filter(event -> !publishedOnly || event.getState() == EventState.PUBLISHED)
+        return mapDtos(List.of(compilation), publishedOnly).getFirst();
+    }
+
+    private List<CompilationResponseDto> mapDtos(List<Compilation> compilations, boolean publishedOnly) {
+        if (compilations.isEmpty()) {
+            return List.of();
+        }
+
+        List<Long> compilationIds = compilations.stream()
+                .map(Compilation::getId)
                 .toList();
-        List<Long> eventIds = events.stream().map(Event::getId).toList();
+        List<Compilation> withEvents = compilationRepository.findAllByIdWithEvents(compilationIds);
+        Map<Long, Compilation> byId = withEvents.stream()
+                .collect(Collectors.toMap(Compilation::getId,
+                        compilation -> compilation, (first, second) -> first));
+
+        // Фильтруем события до сбора id, чтобы не считать счётчики и просмотры для скрытых событий
+        Map<Long, List<Event>> eventsByCompilation = compilations.stream()
+                .collect(Collectors.toMap(
+                        Compilation::getId,
+                        compilation -> filterEvents(byId.getOrDefault(compilation.getId(), compilation), publishedOnly),
+                        (first, second) -> first));
+
+        List<Long> eventIds = eventsByCompilation.values().stream()
+                .flatMap(List::stream)
+                .map(Event::getId)
+                .distinct()
+                .toList();
+
         Map<Long, Long> confirmedRequests = getConfirmedCounts(eventIds);
         Map<Long, Long> views = getViews(eventIds);
 
-        List<EventShortResponseDto> eventDtos = events.stream()
-                .map(event -> EventMapper.mapEventToEventShortResponseDto(
-                        event,
-                        confirmedRequests.getOrDefault(event.getId(), 0L),
-                        views.getOrDefault(event.getId(), 0L)))
+        return compilations.stream()
+                .map(compilation -> CompilationMapper.mapToCompilationResponseDto(
+                        compilation,
+                        eventsByCompilation.getOrDefault(compilation.getId(), List.of()),
+                        confirmedRequests,
+                        views))
                 .toList();
+    }
 
-        return CompilationMapper.mapToCompilationResponseDto(compilation, eventDtos);
+    private List<Event> filterEvents(Compilation compilation, boolean publishedOnly) {
+        Collection<Event> events = compilation.getEvents();
+        if (events == null) {
+            return List.of();
+        }
+        return events.stream()
+                .filter(event -> !publishedOnly || event.getState() == EventState.PUBLISHED)
+                .toList();
     }
 
     private Map<Long, Long> getConfirmedCounts(List<Long> eventIds) {
