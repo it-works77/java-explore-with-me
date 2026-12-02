@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.test.web.servlet.MockMvc;
 import ru.practicum.ewm.common.exception.EntityNotFoundException;
 import ru.practicum.ewm.common.exception.EntityUpdateForbiddenException;
@@ -89,6 +90,17 @@ class RequestControllerTest {
 
         mockMvc.perform(post("/users/1/requests").param("eventId", "5"))
                 .andExpect(status().isConflict());
+    }
+
+    @Test
+    void create_lockConflict_returns409WithRetryMessage() throws Exception {
+        when(requestService.create(1L, 5L))
+                .thenThrow(new PessimisticLockingFailureException("lock timeout"));
+
+        mockMvc.perform(post("/users/1/requests").param("eventId", "5"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value("CONFLICT"))
+                .andExpect(jsonPath("$.message", containsString("Повторите запрос позже")));
     }
 
     @Test

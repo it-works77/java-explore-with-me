@@ -3,6 +3,7 @@ package ru.practicum.ewm.common.exception;
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -43,6 +44,15 @@ public class GlobalExceptionHandler {
         return createErrorResponse(HttpStatus.CONFLICT,
                 "Нарушение целостности",
                 "Нарушено ограничение целостности данных");
+    }
+
+    @ExceptionHandler(PessimisticLockingFailureException.class)
+    public ResponseEntity<ErrorResponse> handlePessimisticLockingFailure(PessimisticLockingFailureException ex) {
+        log.warn("Конфликт блокировки: {}", ex.getMessage());
+        log.debug("Конфликт блокировки", ex);
+        return createErrorResponse(HttpStatus.CONFLICT,
+                "Конфликт при обновлении данных",
+                "Ресурс временно заблокирован другой транзакцией. Повторите запрос позже.");
     }
 
     @ExceptionHandler(EntityUpdateForbiddenException.class)

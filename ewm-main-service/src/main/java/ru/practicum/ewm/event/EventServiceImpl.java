@@ -196,7 +196,7 @@ public class EventServiceImpl implements EventService {
     @Transactional
     public EventFullResponseDto updateByAdmin(Long eventId, UpdateEventAdminRequestDto dto) {
         log.info("Update event id={} by admin", eventId);
-        Event existingEvent = eventRepository.findById(eventId).orElseThrow(
+        Event existingEvent = eventRepository.findByIdForUpdate(eventId).orElseThrow(
                 () -> new EntityNotFoundException("Событие не найдено по id=%s".formatted(eventId)));
 
         Event updatedEvent = updateEventByAdmin(existingEvent, dto);

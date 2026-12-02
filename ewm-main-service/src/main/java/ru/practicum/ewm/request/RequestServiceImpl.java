@@ -40,7 +40,7 @@ public class RequestServiceImpl implements RequestService {
         User user = userRepository.findById(userId).orElseThrow(() ->
                 new EntityNotFoundException("Пользователь не найден по id=%s".formatted(userId)));
 
-        Event event = eventRepository.findById(eventId).orElseThrow(() ->
+        Event event = eventRepository.findByIdForUpdate(eventId).orElseThrow(() ->
                 new EntityNotFoundException("Событие не найдено по id=%s".formatted(eventId)));
 
         // инициатор события не может добавить запрос на участие в своём событии (409)
@@ -67,6 +67,7 @@ public class RequestServiceImpl implements RequestService {
         }
 
         // если у события достигнут лимит подтверждённых заявок - вернуть 409
+
         if (event.getParticipantLimit() > 0) {
             long confirmedRequests = requestRepository.countByEventIdAndStatus(eventId, RequestStatus.CONFIRMED);
             log.debug("Confirmed requests for event {} is {}", eventId, confirmedRequests);
@@ -139,7 +140,7 @@ public class RequestServiceImpl implements RequestService {
             throw new IllegalRequestParamException("Список заявок пуст");
         }
 
-        Event event = getEventOwnedBy(userId, eventId);
+        Event event = getEventOwnedByForUpdate(userId, eventId);
         List<Long> requestIds = dto.getRequestIds().stream().distinct().toList();
         List<Request> requests = requestRepository.findByIdInAndEventId(requestIds, eventId);
         if (requests.size() != requestIds.size()) {
@@ -153,6 +154,7 @@ public class RequestServiceImpl implements RequestService {
                     "Изменить статус можно только у заявок в состоянии ожидания");
         }
 
+        // если у события достигнут лимит подтверждённых заявок - вернуть 409
         List<Request> confirmed = new ArrayList<>();
         List<Request> rejected = new ArrayList<>();
 
@@ -201,6 +203,16 @@ public class RequestServiceImpl implements RequestService {
 
     private Event getEventOwnedBy(Long userId, Long eventId) {
         Event event = eventRepository.findById(eventId).orElseThrow(() ->
+                new EntityNotFoundException("Событие не найдено по id=%s".formatted(eventId)));
+        if (!event.getInitiator().getId().equals(userId)) {
+            throw new EntityNotFoundException(
+                    "У пользователя id=%s нет события id=%s".formatted(userId, eventId));
+        }
+        return event;
+    }
+
+    private Event getEventOwnedByForUpdate(Long userId, Long eventId) {
+        Event event = eventRepository.findByIdForUpdate(eventId).orElseThrow(() ->
                 new EntityNotFoundException("Событие не найдено по id=%s".formatted(eventId)));
         if (!event.getInitiator().getId().equals(userId)) {
             throw new EntityNotFoundException(
