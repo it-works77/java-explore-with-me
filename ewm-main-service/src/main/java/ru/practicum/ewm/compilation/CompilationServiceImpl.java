@@ -25,6 +25,7 @@ import ru.practicum.stats.dto.StatsResponseDto;
 
 import java.time.LocalDateTime;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -34,6 +35,7 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class CompilationServiceImpl implements CompilationService {
+    private static final int STATS_BATCH_SIZE = 50;
     private static final String STATS_APP_NAME = "ewm-main-service";
     private static final String EVENTS_PATH = "/events";
     private static final LocalDateTime STATS_START = LocalDateTime.of(1970, 1, 1, 0, 0);
@@ -197,25 +199,33 @@ public class CompilationServiceImpl implements CompilationService {
         List<String> uris = eventIds.stream()
                 .map(eventId -> EVENTS_PATH + "/" + eventId)
                 .toList();
-        try {
-            List<StatsResponseDto> stats = statsClient.getStats(GetStatsRequestDto.builder()
-                    .start(STATS_START)
-                    .end(LocalDateTime.now())
-                    .uris(uris)
-                    .unique(true)
-                    .build());
-            Map<String, Long> viewsByUri = stats.stream()
-                    .filter(stat -> STATS_APP_NAME.equals(stat.getApp()))
-                    .collect(Collectors.toMap(StatsResponseDto::getUri,
-                            stat -> stat.getHits() == null ? 0L : stat.getHits(),
-                            Long::sum));
-            return eventIds.stream()
-                    .collect(Collectors.toMap(
-                            eventId -> eventId,
-                            eventId -> viewsByUri.getOrDefault(EVENTS_PATH + "/" + eventId, 0L)));
-        } catch (StatsClientException ex) {
-            log.warn("Failed to get stats for compilation events: {}", ex.getMessage());
-            return Map.of();
+
+        Map<String, Long> viewsByUri = new HashMap<>();
+        LocalDateTime end = LocalDateTime.now();
+        for (int from = 0; from < uris.size(); from += STATS_BATCH_SIZE) {
+            List<String> batch = uris.subList(from, Math.min(from + STATS_BATCH_SIZE, uris.size()));
+            try {
+                List<StatsResponseDto> stats = statsClient.getStats(GetStatsRequestDto.builder()
+                        .start(STATS_START)
+                        .end(end)
+                        .uris(batch)
+                        .unique(true)
+                        .build());
+                stats.stream()
+                        .filter(stat -> STATS_APP_NAME.equals(stat.getApp()))
+                        .forEach(stat -> viewsByUri.merge(
+                                stat.getUri(),
+                                stat.getHits() == null ? 0L : stat.getHits(),
+                                Long::sum));
+            } catch (StatsClientException ex) {
+                log.warn("Failed to get stats for compilation events batch {}-{}: {}",
+                        from, from + batch.size(), ex.getMessage());
+            }
         }
+
+        return eventIds.stream()
+                .collect(Collectors.toMap(
+                        eventId -> eventId,
+                        eventId -> viewsByUri.getOrDefault(EVENTS_PATH + "/" + eventId, 0L)));
     }
 }
