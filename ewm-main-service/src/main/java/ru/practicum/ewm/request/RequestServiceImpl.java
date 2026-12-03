@@ -95,9 +95,19 @@ public class RequestServiceImpl implements RequestService {
     @Transactional
     public ParticipationRequestResponseDto cancel(Long userId, Long requestId) {
         log.info("Canceling request {} for user {}", requestId, userId);
+        // найти id события по id запроса и пользователю запроса
+        Long eventId = requestRepository.findEventIdByIdAndRequesterId(requestId, userId).orElseThrow(() ->
+                new EntityNotFoundException("Запрос на участие не найден по id=%s".formatted(requestId)));
+
+        // lock на то же событие
+        eventRepository.findByIdForUpdate(eventId).orElseThrow(() ->
+                new EntityNotFoundException("Событие не найдено по id=%s".formatted(eventId)));
+
+        // читаем запрос, связанный с этим событием
         Request request = requestRepository.findByIdAndRequesterId(requestId, userId).orElseThrow(() ->
                 new EntityNotFoundException("Запрос на участие не найден по id=%s".formatted(requestId)));
 
+        // Пока lock не снят, не будет выполнено
         request.setStatus(RequestStatus.CANCELED);
         return RequestMapper.mapRequestToParticipationRequestResponseDto(request);
     }

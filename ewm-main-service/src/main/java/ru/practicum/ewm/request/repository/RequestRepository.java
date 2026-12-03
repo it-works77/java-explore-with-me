@@ -32,4 +32,9 @@ public interface RequestRepository extends JpaRepository<Request, Long> {
             "GROUP BY r.event.id")
     List<RequestCountProjection> countByEventIdsAndStatus(@Param("eventIds") Collection<Long> eventIds,
                                                           @Param("status") RequestStatus status);
+
+    @Query("SELECT r.event.id FROM Request r " +
+            "WHERE r.id = :id AND r.requester.id = :requesterId")
+    Optional<Long> findEventIdByIdAndRequesterId(@Param("id") Long requestId,
+                                                @Param("requesterId") Long userId);
 }
