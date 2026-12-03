@@ -123,7 +123,7 @@ public class EventServiceImpl implements EventService {
     @Transactional
     public EventFullResponseDto update(Long userId, Long eventId, UpdateEventUserRequestDto dto) {
         log.info("Update event id={} for user id={}", eventId, userId);
-        Event existingEvent = eventRepository.findById(eventId).orElseThrow(
+        Event existingEvent = eventRepository.findByIdForUpdate(eventId).orElseThrow(
                 () -> new EntityNotFoundException("Событие не найдено по id=%s".formatted(eventId)));
         if (!existingEvent.getInitiator().getId().equals(userId)) {
             throw new EntityNotFoundException("У пользователя id=%s нет события id=%s".formatted(userId, eventId));
