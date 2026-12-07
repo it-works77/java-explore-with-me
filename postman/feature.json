@@ -1,0 +1,953 @@
+{
+  "info": {
+    "_postman_id": "7f4c2e10-9a3b-4d21-8b7e-6c1d5a2f9e44",
+    "name": "Explore With Me — Comments feature",
+    "description": "Тесты API комментариев: POST/PATCH/DELETE/GET для private, public и admin эндпоинтов. Перед запуском поднять docker compose up и убедиться, что baseUrl указывает на ewm-main-service.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "function pad(n) { return n < 10 ? '0' + n : '' + n; }",
+          "var stamp = Date.now();",
+          "pm.collectionVariables.set('runId', String(stamp));",
+          "var d = new Date(stamp + 7 * 24 * 60 * 60 * 1000);",
+          "var eventDate = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());",
+          "pm.collectionVariables.set('eventDate', eventDate);"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "0. Подготовка данных",
+      "item": [
+        {
+          "name": "Создать пользователя-инициатора",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 и пользователь создан', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "    var json = pm.response.json();",
+                  "    pm.expect(json).to.have.property('id');",
+                  "    pm.collectionVariables.set('initiatorId', String(json.id));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\":\"Initiator\",\"email\":\"initiator_{{runId}}@test.ru\"}",
+              "options": {"raw": {"language": "json"}}
+            },
+            "url": {
+              "raw": "{{baseUrl}}/admin/users",
+              "host": ["{{baseUrl}}"],
+              "path": ["admin", "users"]
+            }
+          }
+        },
+        {
+          "name": "Создать автора комментариев",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 и автор создан', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "    var json = pm.response.json();",
+                  "    pm.collectionVariables.set('authorId', String(json.id));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\":\"Author\",\"email\":\"author_{{runId}}@test.ru\"}",
+              "options": {"raw": {"language": "json"}}
+            },
+            "url": {
+              "raw": "{{baseUrl}}/admin/users",
+              "host": ["{{baseUrl}}"],
+              "path": ["admin", "users"]
+            }
+          }
+        },
+        {
+          "name": "Создать третьего пользователя",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 и пользователь создан', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "    var json = pm.response.json();",
+                  "    pm.collectionVariables.set('anotherId', String(json.id));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\":\"Another\",\"email\":\"another_{{runId}}@test.ru\"}",
+              "options": {"raw": {"language": "json"}}
+            },
+            "url": {
+              "raw": "{{baseUrl}}/admin/users",
+              "host": ["{{baseUrl}}"],
+              "path": ["admin", "users"]
+            }
+          }
+        },
+        {
+          "name": "Создать категорию",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 и категория создана', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "    var json = pm.response.json();",
+                  "    pm.collectionVariables.set('categoryId', String(json.id));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\":\"Comments category {{runId}}\"}",
+              "options": {"raw": {"language": "json"}}
+            },
+            "url": {
+              "raw": "{{baseUrl}}/admin/categories",
+              "host": ["{{baseUrl}}"],
+              "path": ["admin", "categories"]
+            }
+          }
+        },
+        {
+          "name": "Создать событие для публикации",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 и событие создано', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "    var json = pm.response.json();",
+                  "    pm.collectionVariables.set('publishedEventId', String(json.id));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"title\":\"Событие для комментариев\",\"annotation\":\"Достаточно длинная аннотация события\",\"description\":\"Достаточно длинное описание события для теста\",\"category\":{{categoryId}},\"eventDate\":\"{{eventDate}}\",\"location\":{\"lat\":55.75,\"lon\":37.62},\"paid\":false,\"participantLimit\":10,\"requestModeration\":true}",
+              "options": {"raw": {"language": "json"}}
+            },
+            "url": {
+              "raw": "{{baseUrl}}/users/{{initiatorId}}/events",
+              "host": ["{{baseUrl}}"],
+              "path": ["users", "{{initiatorId}}", "events"]
+            }
+          }
+        },
+        {
+          "name": "Опубликовать событие",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 и событие опубликовано', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().state).to.eql('PUBLISHED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"stateAction\":\"PUBLISH_EVENT\"}",
+              "options": {"raw": {"language": "json"}}
+            },
+            "url": {
+              "raw": "{{baseUrl}}/admin/events/{{publishedEventId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["admin", "events", "{{publishedEventId}}"]
+            }
+          }
+        },
+        {
+          "name": "Создать событие в статусе PENDING",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 и событие ожидает модерации', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "    var json = pm.response.json();",
+                  "    pm.expect(json.state).to.eql('PENDING');",
+                  "    pm.collectionVariables.set('pendingEventId', String(json.id));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"title\":\"Неопубликованное событие\",\"annotation\":\"Достаточно длинная аннотация события\",\"description\":\"Достаточно длинное описание события для теста\",\"category\":{{categoryId}},\"eventDate\":\"{{eventDate}}\",\"location\":{\"lat\":55.75,\"lon\":37.62},\"paid\":false,\"participantLimit\":10,\"requestModeration\":true}",
+              "options": {"raw": {"language": "json"}}
+            },
+            "url": {
+              "raw": "{{baseUrl}}/users/{{initiatorId}}/events",
+              "host": ["{{baseUrl}}"],
+              "path": ["users", "{{initiatorId}}", "events"]
+            }
+          }
+        },
+        {
+          "name": "Создать событие для отмены",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 и событие создано', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.collectionVariables.set('canceledEventId', String(pm.response.json().id));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"title\":\"Отменённое событие\",\"annotation\":\"Достаточно длинная аннотация события\",\"description\":\"Достаточно длинное описание события для теста\",\"category\":{{categoryId}},\"eventDate\":\"{{eventDate}}\",\"location\":{\"lat\":55.75,\"lon\":37.62},\"paid\":false,\"participantLimit\":10,\"requestModeration\":true}",
+              "options": {"raw": {"language": "json"}}
+            },
+            "url": {
+              "raw": "{{baseUrl}}/users/{{initiatorId}}/events",
+              "host": ["{{baseUrl}}"],
+              "path": ["users", "{{initiatorId}}", "events"]
+            }
+          }
+        },
+        {
+          "name": "Отменить событие",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 и событие отменено', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().state).to.eql('CANCELED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"stateAction\":\"CANCEL_REVIEW\"}",
+              "options": {"raw": {"language": "json"}}
+            },
+            "url": {
+              "raw": "{{baseUrl}}/users/{{initiatorId}}/events/{{canceledEventId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["users", "{{initiatorId}}", "events", "{{canceledEventId}}"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "1. Private — создание, редактирование, удаление, свои комментарии",
+      "item": [
+        {
+          "name": "POST валидный комментарий → 201",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 и корректное тело', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "    var json = pm.response.json();",
+                  "    pm.expect(json.id).to.be.a('number');",
+                  "    pm.expect(json.text).to.eql('Нормальный комментарий');",
+                  "    pm.expect(json.authorId).to.eql(Number(pm.collectionVariables.get('authorId')));",
+                  "    pm.expect(json.eventId).to.eql(Number(pm.collectionVariables.get('publishedEventId')));",
+                  "    pm.expect(json.created).to.be.a('string');",
+                  "    pm.collectionVariables.set('commentId', String(json.id));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"text\":\"Нормальный комментарий\"}",
+              "options": {"raw": {"language": "json"}}
+            },
+            "url": {
+              "raw": "{{baseUrl}}/users/{{authorId}}/comments?eventId={{publishedEventId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["users", "{{authorId}}", "comments"],
+              "query": [{"key": "eventId", "value": "{{publishedEventId}}"}]
+            }
+          }
+        },
+        {
+          "name": "POST пустой текст → 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 и JSON ошибки', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json()).to.have.property('errors');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"text\":\"\"}",
+              "options": {"raw": {"language": "json"}}
+            },
+            "url": {
+              "raw": "{{baseUrl}}/users/{{authorId}}/comments?eventId={{publishedEventId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["users", "{{authorId}}", "comments"],
+              "query": [{"key": "eventId", "value": "{{publishedEventId}}"}]
+            }
+          }
+        },
+        {
+          "name": "POST текст 1001 символ → 400",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('longText', 'x'.repeat(1001));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400', function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"text\":\"{{longText}}\"}",
+              "options": {"raw": {"language": "json"}}
+            },
+            "url": {
+              "raw": "{{baseUrl}}/users/{{authorId}}/comments?eventId={{publishedEventId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["users", "{{authorId}}", "comments"],
+              "query": [{"key": "eventId", "value": "{{publishedEventId}}"}]
+            }
+          }
+        },
+        {
+          "name": "POST своё событие → 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409', function () { pm.response.to.have.status(409); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"text\":\"Своё событие\"}",
+              "options": {"raw": {"language": "json"}}
+            },
+            "url": {
+              "raw": "{{baseUrl}}/users/{{initiatorId}}/comments?eventId={{publishedEventId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["users", "{{initiatorId}}", "comments"],
+              "query": [{"key": "eventId", "value": "{{publishedEventId}}"}]
+            }
+          }
+        },
+        {
+          "name": "POST неопубликованное событие → 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404', function () { pm.response.to.have.status(404); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"text\":\"Неопубликованное\"}",
+              "options": {"raw": {"language": "json"}}
+            },
+            "url": {
+              "raw": "{{baseUrl}}/users/{{authorId}}/comments?eventId={{pendingEventId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["users", "{{authorId}}", "comments"],
+              "query": [{"key": "eventId", "value": "{{pendingEventId}}"}]
+            }
+          }
+        },
+        {
+          "name": "POST отменённое событие → 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404', function () { pm.response.to.have.status(404); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"text\":\"Отменённое\"}",
+              "options": {"raw": {"language": "json"}}
+            },
+            "url": {
+              "raw": "{{baseUrl}}/users/{{authorId}}/comments?eventId={{canceledEventId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["users", "{{authorId}}", "comments"],
+              "query": [{"key": "eventId", "value": "{{canceledEventId}}"}]
+            }
+          }
+        },
+        {
+          "name": "PATCH свой комментарий → 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 и текст обновлён', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    var json = pm.response.json();",
+                  "    pm.expect(json.id).to.eql(Number(pm.collectionVariables.get('commentId')));",
+                  "    pm.expect(json.text).to.eql('Обновлённый текст');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"text\":\"Обновлённый текст\"}",
+              "options": {"raw": {"language": "json"}}
+            },
+            "url": {
+              "raw": "{{baseUrl}}/users/{{authorId}}/comments/{{commentId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["users", "{{authorId}}", "comments", "{{commentId}}"]
+            }
+          }
+        },
+        {
+          "name": "PATCH чужой комментарий → 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409', function () { pm.response.to.have.status(409); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"text\":\"Чужой текст\"}",
+              "options": {"raw": {"language": "json"}}
+            },
+            "url": {
+              "raw": "{{baseUrl}}/users/{{anotherId}}/comments/{{commentId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["users", "{{anotherId}}", "comments", "{{commentId}}"]
+            }
+          }
+        },
+        {
+          "name": "GET свои комментарии → 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200, список своего автора', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    var json = pm.response.json();",
+                  "    pm.expect(json).to.be.an('array');",
+                  "    pm.expect(json.length).to.be.above(0);",
+                  "    json.forEach(function (c) { pm.expect(c.authorId).to.eql(Number(pm.collectionVariables.get('authorId'))); });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/users/{{authorId}}/comments?from=0&size=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["users", "{{authorId}}", "comments"],
+              "query": [
+                {"key": "from", "value": "0"},
+                {"key": "size", "value": "10"}
+              ]
+            }
+          }
+        },
+        {
+          "name": "DELETE чужой комментарий → 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409', function () { pm.response.to.have.status(409); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "url": {
+              "raw": "{{baseUrl}}/users/{{anotherId}}/comments/{{commentId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["users", "{{anotherId}}", "comments", "{{commentId}}"]
+            }
+          }
+        },
+        {
+          "name": "DELETE свой комментарий → 204",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204', function () { pm.response.to.have.status(204); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "url": {
+              "raw": "{{baseUrl}}/users/{{authorId}}/comments/{{commentId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["users", "{{authorId}}", "comments", "{{commentId}}"]
+            }
+          }
+        },
+        {
+          "name": "DELETE несуществующий комментарий → 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404', function () { pm.response.to.have.status(404); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "url": {
+              "raw": "{{baseUrl}}/users/{{authorId}}/comments/999999",
+              "host": ["{{baseUrl}}"],
+              "path": ["users", "{{authorId}}", "comments", "999999"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Public — чтение комментариев события",
+      "item": [
+        {
+          "name": "Создать второй комментарий для пагинации",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.collectionVariables.set('secondCommentId', String(pm.response.json().id));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"text\":\"Второй комментарий\"}",
+              "options": {"raw": {"language": "json"}}
+            },
+            "url": {
+              "raw": "{{baseUrl}}/users/{{anotherId}}/comments?eventId={{publishedEventId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["users", "{{anotherId}}", "comments"],
+              "query": [{"key": "eventId", "value": "{{publishedEventId}}"}]
+            }
+          }
+        },
+        {
+          "name": "GET комментарии опубликованного события → 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200, сортировка created DESC', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    var json = pm.response.json();",
+                  "    pm.expect(json).to.be.an('array');",
+                  "    pm.expect(json.length).to.be.at.least(1);",
+                  "    for (var i = 1; i < json.length; i++) {",
+                  "        pm.expect(json[i - 1].created >= json[i].created).to.be.true;",
+                  "    }",
+                  "    json.forEach(function (c) { pm.expect(c.eventId).to.eql(Number(pm.collectionVariables.get('publishedEventId'))); });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/events/{{publishedEventId}}/comments?from=0&size=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["events", "{{publishedEventId}}", "comments"],
+              "query": [
+                {"key": "from", "value": "0"},
+                {"key": "size", "value": "10"}
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET пагинация комментариев события → 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 и размер страницы 1', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().length).to.eql(1);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/events/{{publishedEventId}}/comments?from=0&size=1",
+              "host": ["{{baseUrl}}"],
+              "path": ["events", "{{publishedEventId}}", "comments"],
+              "query": [
+                {"key": "from", "value": "0"},
+                {"key": "size", "value": "1"}
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET комментарии PENDING события → 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404', function () { pm.response.to.have.status(404); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/events/{{pendingEventId}}/comments?from=0&size=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["events", "{{pendingEventId}}", "comments"],
+              "query": [
+                {"key": "from", "value": "0"},
+                {"key": "size", "value": "10"}
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET комментарии CANCELED события → 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404', function () { pm.response.to.have.status(404); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/events/{{canceledEventId}}/comments?from=0&size=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["events", "{{canceledEventId}}", "comments"],
+              "query": [
+                {"key": "from", "value": "0"},
+                {"key": "size", "value": "10"}
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET комментарии неизвестного события → 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404', function () { pm.response.to.have.status(404); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/events/999999/comments?from=0&size=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["events", "999999", "comments"],
+              "query": [
+                {"key": "from", "value": "0"},
+                {"key": "size", "value": "10"}
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Admin — удаление любого комментария",
+      "item": [
+        {
+          "name": "Создать комментарий для удаления админом",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.collectionVariables.set('adminCommentId', String(pm.response.json().id));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"text\":\"Комментарий для админа\"}",
+              "options": {"raw": {"language": "json"}}
+            },
+            "url": {
+              "raw": "{{baseUrl}}/users/{{authorId}}/comments?eventId={{publishedEventId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["users", "{{authorId}}", "comments"],
+              "query": [{"key": "eventId", "value": "{{publishedEventId}}"}]
+            }
+          }
+        },
+        {
+          "name": "DELETE админом чужой комментарий → 204",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204', function () { pm.response.to.have.status(204); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "url": {
+              "raw": "{{baseUrl}}/admin/comments/{{adminCommentId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["admin", "comments", "{{adminCommentId}}"]
+            }
+          }
+        },
+        {
+          "name": "DELETE админом несуществующий комментарий → 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404', function () { pm.response.to.have.status(404); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "url": {
+              "raw": "{{baseUrl}}/admin/comments/999999",
+              "host": ["{{baseUrl}}"],
+              "path": ["admin", "comments", "999999"]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {"key": "baseUrl", "value": "http://localhost:8080"},
+    {"key": "runId", "value": ""},
+    {"key": "eventDate", "value": ""},
+    {"key": "initiatorId", "value": ""},
+    {"key": "authorId", "value": ""},
+    {"key": "anotherId", "value": ""},
+    {"key": "categoryId", "value": ""},
+    {"key": "publishedEventId", "value": ""},
+    {"key": "pendingEventId", "value": ""},
+    {"key": "canceledEventId", "value": ""},
+    {"key": "commentId", "value": ""},
+    {"key": "secondCommentId", "value": ""},
+    {"key": "adminCommentId", "value": ""},
+    {"key": "longText", "value": ""}
+  ]
+}
