@@ -65,9 +65,9 @@ public class CommentServiceImpl implements CommentService {
             throw new EntityUpdateForbiddenException("Пользователь не может изменять чужие комментарии");
         }
         comment.setText(requestDto.getText());
-
-        log.debug("Comment updated: {}", comment);
-        return CommentMapper.mapCommentToCommentResponseDto(comment);
+        Comment saved = commentRepository.saveAndFlush(comment);
+        log.debug("Comment updated: {}", saved);
+        return CommentMapper.mapCommentToCommentResponseDto(saved);
     }
 
     @Override

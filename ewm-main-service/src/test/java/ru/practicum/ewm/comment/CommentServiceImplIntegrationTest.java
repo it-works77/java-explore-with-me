@@ -10,6 +10,7 @@ import ru.practicum.ewm.category.model.Category;
 import ru.practicum.ewm.category.repository.CategoryRepository;
 import ru.practicum.ewm.comment.dto.CommentRequestDto;
 import ru.practicum.ewm.comment.dto.CommentResponseDto;
+import ru.practicum.ewm.comment.model.Comment;
 import ru.practicum.ewm.comment.repository.CommentRepository;
 import ru.practicum.ewm.common.exception.EntityNotFoundException;
 import ru.practicum.ewm.common.exception.EntityUpdateForbiddenException;
@@ -131,6 +132,21 @@ class CommentServiceImplIntegrationTest {
         assertThat(updated.getId()).isEqualTo(created.getId());
         assertThat(updated.getText()).isEqualTo("Новый текст");
         assertThat(commentRepository.findById(created.getId()).orElseThrow().getUpdated()).isNotNull();
+    }
+
+    @Test
+    void update_ownComment_returnsUpdatedFieldFromDatabase() {
+        CommentResponseDto created = commentService.add(publishedEvent.getId(), author.getId(), request("Старый текст"));
+        LocalDateTime updatedAtCreation = created.getUpdated();
+
+        CommentResponseDto updated = commentService.update(created.getId(), author.getId(), request("Новый текст"));
+
+        Comment saved = commentRepository.findById(created.getId()).orElseThrow();
+        assertThat(updated.getUpdated())
+                .as("PATCH должен вернуть updated, проставленный при flush, а не до него")
+                .isNotNull()
+                .isEqualTo(saved.getUpdated())
+                .isAfter(updatedAtCreation);
     }
 
     @Test
