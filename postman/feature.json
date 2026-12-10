@@ -677,7 +677,7 @@
       "name": "2. Public — чтение комментариев события",
       "item": [
         {
-          "name": "Создать второй комментарий для пагинации",
+          "name": "Создать комментарий №1 для пагинации",
           "event": [
             {
               "listen": "test",
@@ -686,7 +686,7 @@
                 "exec": [
                   "pm.test('201', function () {",
                   "    pm.response.to.have.status(201);",
-                  "    pm.collectionVariables.set('secondCommentId', String(pm.response.json().id));",
+                  "    pm.collectionVariables.set('olderCommentId', String(pm.response.json().id));",
                   "});"
                 ]
               }
@@ -697,7 +697,39 @@
             "header": [{"key": "Content-Type", "value": "application/json"}],
             "body": {
               "mode": "raw",
-              "raw": "{\"text\":\"Второй комментарий\"}",
+              "raw": "{\"text\":\"Первый комментарий для пагинации\"}",
+              "options": {"raw": {"language": "json"}}
+            },
+            "url": {
+              "raw": "{{baseUrl}}/users/{{authorId}}/comments?eventId={{publishedEventId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["users", "{{authorId}}", "comments"],
+              "query": [{"key": "eventId", "value": "{{publishedEventId}}"}]
+            }
+          }
+        },
+        {
+          "name": "Создать комментарий №2 для пагинации",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.collectionVariables.set('newerCommentId', String(pm.response.json().id));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"text\":\"Второй комментарий для пагинации\"}",
               "options": {"raw": {"language": "json"}}
             },
             "url": {
@@ -716,11 +748,13 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('200, сортировка created DESC', function () {",
+                  "pm.test('200, два комментария в порядке created DESC', function () {",
                   "    pm.response.to.have.status(200);",
                   "    var json = pm.response.json();",
                   "    pm.expect(json).to.be.an('array');",
-                  "    pm.expect(json.length).to.be.at.least(1);",
+                  "    pm.expect(json.length).to.eql(2);",
+                  "    pm.expect(json[0].id).to.eql(Number(pm.collectionVariables.get('newerCommentId')));",
+                  "    pm.expect(json[1].id).to.eql(Number(pm.collectionVariables.get('olderCommentId')));",
                   "    for (var i = 1; i < json.length; i++) {",
                   "        pm.expect(json[i - 1].created >= json[i].created).to.be.true;",
                   "    }",
@@ -744,16 +778,18 @@
           }
         },
         {
-          "name": "GET пагинация комментариев события → 200",
+          "name": "GET страница from=0&size=1 → более новый комментарий",
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('200 и размер страницы 1', function () {",
+                  "pm.test('200, на странице ровно один комментарий — более новый', function () {",
                   "    pm.response.to.have.status(200);",
-                  "    pm.expect(pm.response.json().length).to.eql(1);",
+                  "    var json = pm.response.json();",
+                  "    pm.expect(json.length).to.eql(1);",
+                  "    pm.expect(json[0].id).to.eql(Number(pm.collectionVariables.get('newerCommentId')));",
                   "});"
                 ]
               }
@@ -767,6 +803,69 @@
               "path": ["events", "{{publishedEventId}}", "comments"],
               "query": [
                 {"key": "from", "value": "0"},
+                {"key": "size", "value": "1"}
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET страница from=1&size=1 → более старый комментарий",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200, вторая страница содержит другой комментарий', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    var json = pm.response.json();",
+                  "    var olderId = Number(pm.collectionVariables.get('olderCommentId'));",
+                  "    var newerId = Number(pm.collectionVariables.get('newerCommentId'));",
+                  "    pm.expect(json.length).to.eql(1);",
+                  "    pm.expect(json[0].id).to.eql(olderId);",
+                  "    pm.expect(json[0].id).to.not.eql(newerId);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/events/{{publishedEventId}}/comments?from=1&size=1",
+              "host": ["{{baseUrl}}"],
+              "path": ["events", "{{publishedEventId}}", "comments"],
+              "query": [
+                {"key": "from", "value": "1"},
+                {"key": "size", "value": "1"}
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET страница from=2&size=1 → пусто",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 и пустой массив за пределами выборки', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().length).to.eql(0);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/events/{{publishedEventId}}/comments?from=2&size=1",
+              "host": ["{{baseUrl}}"],
+              "path": ["events", "{{publishedEventId}}", "comments"],
+              "query": [
+                {"key": "from", "value": "2"},
                 {"key": "size", "value": "1"}
               ]
             }
@@ -946,7 +1045,8 @@
     {"key": "pendingEventId", "value": ""},
     {"key": "canceledEventId", "value": ""},
     {"key": "commentId", "value": ""},
-    {"key": "secondCommentId", "value": ""},
+    {"key": "olderCommentId", "value": ""},
+    {"key": "newerCommentId", "value": ""},
     {"key": "adminCommentId", "value": ""},
     {"key": "longText", "value": ""}
   ]
